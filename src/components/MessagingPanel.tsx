@@ -102,7 +102,7 @@ export function MessagingPanel({ mode }: { mode: 'freelancer' | 'business' }) {
 
   if (conversations.length === 0) {
     return (
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-10 text-center">
+      <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-10 text-center">
         <MessageSquare className="w-8 h-8 text-slate-400 mx-auto" />
         <h3 className="mt-3 text-base font-semibold text-slate-900 dark:text-white">No Conversations Yet</h3>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
@@ -115,7 +115,7 @@ export function MessagingPanel({ mode }: { mode: 'freelancer' | 'business' }) {
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] overflow-hidden min-h-[540px]">
+    <div className="grid grid-cols-1 lg:grid-cols-12 rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] overflow-hidden min-h-[540px]">
       <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 overflow-y-auto max-h-[540px]">
         {conversations.map((conv) => {
           const peerName = mode === 'business' ? conv.freelancerName : conv.businessName;
@@ -181,7 +181,7 @@ export function MessagingPanel({ mode }: { mode: 'freelancer' | 'business' }) {
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 placeholder="Write a message..."
-                className="flex-1 px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                className="flex-1 px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
               />
               <button
                 type="submit"

@@ -23,7 +23,7 @@ import {
 } from 'firebase/firestore';
 import {
   auth,
-  BOOTSTRAPPED_ADMIN_EMAIL,
+  BOOTSTRAPPED_ADMIN_EMAILS,
   db,
   googleProvider,
   handleFirestoreError,
@@ -117,7 +117,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Check trusted /admins/{uid} doc
       let adminFlag =
         user.emailVerified &&
-        user.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+        BOOTSTRAPPED_ADMIN_EMAILS.has((user.email || '').toLowerCase());
 
       if (!adminFlag) {
         try {

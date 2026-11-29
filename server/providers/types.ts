@@ -521,6 +521,29 @@ export function deduplicateBusinessLeads(leads: BusinessLead[]): {
           : '';
 
     if (exactKey && seenExact.has(exactKey)) {
+      const existing = seenExact.get(exactKey)!;
+      const mergedPhotos = Array.from(
+        new Set([
+          ...(existing.photoUrl ? [existing.photoUrl] : []),
+          ...(existing.photos || []),
+          ...(lead.photoUrl ? [lead.photoUrl] : []),
+          ...(lead.photos || []),
+        ])
+      ).slice(0, 10);
+      if (mergedPhotos.length > 0) {
+        existing.photoUrl = existing.photoUrl || mergedPhotos[0];
+        existing.photos = mergedPhotos;
+      }
+      if (!existing.website && lead.website) {
+        existing.website = lead.website;
+        existing.hasWebsite = true;
+      }
+      if (!existing.publicPhone && lead.publicPhone) {
+        existing.publicPhone = lead.publicPhone;
+      }
+      if (!existing.publicEmail && lead.publicEmail) {
+        existing.publicEmail = lead.publicEmail;
+      }
       duplicatesRemoved += 1;
       continue;
     }

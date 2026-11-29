@@ -417,7 +417,7 @@ export function AdminDashboard({
       {tab === 'overview' && (
         <div className="space-y-6">
           <div>
-            <h1 className="text-2xl font-bold text-[#0B1221] dark:text-white">Platform Analytics &amp; Operations</h1>
+            <h1 className="text-2xl font-bold text-slate-950 dark:text-white">Platform Analytics &amp; Operations</h1>
             <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
               Verified backend-enforced administrator view across Freelancer, Job, Scholarship, and Marketplace modules.
             </p>
@@ -438,7 +438,7 @@ export function AdminDashboard({
               },
               { label: 'Failed API Calls', value: failedLogs.length },
             ].map((s) => (
-              <div key={s.label} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-4">
+              <div key={s.label} className="rounded-xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-4">
                 <p className="text-xs text-slate-500 dark:text-slate-400">{s.label}</p>
                 <p className="mt-1 text-2xl font-bold font-mono tabular-nums">{s.value}</p>
               </div>
@@ -455,10 +455,10 @@ export function AdminDashboard({
               value={userSearch}
               onChange={(e) => setUserSearch(e.target.value)}
               placeholder="Search email or name..."
-              className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111A2E] text-sm sm:w-64"
+              className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#10182B] text-sm sm:w-64"
             />
           </div>
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] overflow-x-auto">
+          <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500">
                 <tr>
@@ -521,12 +521,12 @@ export function AdminDashboard({
               value={schSearch}
               onChange={(e) => setSchSearch(e.target.value)}
               placeholder="Filter scholarship title or provider..."
-              className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111A2E] text-xs sm:w-72"
+              className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#10182B] text-xs sm:w-72"
             />
             <select
               value={schFilter}
               onChange={(e) => setSchFilter(e.target.value)}
-              className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111A2E] text-xs"
+              className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#10182B] text-xs"
             >
               <option value="All">All Verification States</option>
               <option value="Pending Review">Pending Review</option>
@@ -537,7 +537,7 @@ export function AdminDashboard({
           </div>
 
           {scholarships.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2E] p-10 text-center text-sm text-slate-500">
+            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#10182B] p-10 text-center text-sm text-slate-500">
               No curated scholarships stored in Firestore yet. Click &ldquo;Add Verified Scholarship&rdquo; above to curate one.
             </div>
           ) : (
@@ -551,7 +551,7 @@ export function AdminDashboard({
                     s.provider.toLowerCase().includes(schSearch.toLowerCase())
                 )
                 .map((s) => (
-                  <div key={s.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                  <div key={s.id} className="rounded-xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div className="space-y-1">
                       <p className="text-xs text-slate-500">
                         {s.category} · {s.sourceType} · <strong>{s.sourceVerificationStatus}</strong> · Status: {s.status}
@@ -610,7 +610,7 @@ export function AdminDashboard({
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
               <form
                 onSubmit={handleCreateVerifiedScholarship}
-                className="max-w-lg w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-6 space-y-3 max-h-[90vh] overflow-y-auto"
+                className="max-w-lg w-full rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-6 space-y-3 max-h-[90vh] overflow-y-auto"
               >
                 <h2 className="text-lg font-bold">Add Verified Scholarship</h2>
                 <input
@@ -631,7 +631,7 @@ export function AdminDashboard({
                   <select
                     value={newSch.category}
                     onChange={(e) => setNewSch({ ...newSch, category: e.target.value as any })}
-                    className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-xs"
+                    className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-xs"
                   >
                     <option value="Government">Government</option>
                     <option value="Private">Private</option>
@@ -642,7 +642,7 @@ export function AdminDashboard({
                   <select
                     value={newSch.sourceType}
                     onChange={(e) => setNewSch({ ...newSch, sourceType: e.target.value as any })}
-                    className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-xs"
+                    className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-xs"
                   >
                     <option value="Official Government Portal">Official Government Portal</option>
                     <option value="Official Scholarship Provider">Official Scholarship Provider</option>
@@ -712,11 +712,11 @@ export function AdminDashboard({
               value={jobSearch}
               onChange={(e) => setJobSearch(e.target.value)}
               placeholder="Search job title or company..."
-              className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111A2E] text-xs sm:w-64"
+              className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#10182B] text-xs sm:w-64"
             />
           </div>
           {jobs.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2E] p-10 text-center text-sm text-slate-500">
+            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#10182B] p-10 text-center text-sm text-slate-500">
               No curated job listings stored in Firestore yet.
             </div>
           ) : (
@@ -729,7 +729,7 @@ export function AdminDashboard({
                     j.company.toLowerCase().includes(jobSearch.toLowerCase())
                 )
                 .map((j) => (
-                  <div key={j.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                  <div key={j.id} className="rounded-xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div>
                       <p className="text-xs text-slate-500">
                         {j.sourceProvider} · {j.employmentType} · Status: <strong>{j.status}</strong>
@@ -788,7 +788,7 @@ export function AdminDashboard({
           </div>
 
           {/* Daily Estimated Credit Budget Cap */}
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <p className="text-xs font-semibold text-slate-500">Global Daily Estimated Credit Budget</p>
               <p className="text-lg font-bold font-mono tabular-nums mt-0.5">
@@ -815,7 +815,7 @@ export function AdminDashboard({
           </div>
 
           {providers.length === 0 ? (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-8 text-center space-y-3">
+            <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-8 text-center space-y-3">
               <p className="text-sm text-slate-600 dark:text-slate-300">
                 Loading provider status from the server...
               </p>
@@ -829,11 +829,11 @@ export function AdminDashboard({
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               {providers.map((p) => (
-                <div key={p.id} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5 space-y-4">
+                <div key={p.id} className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5 space-y-4">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="text-xs text-slate-500">{p.role} · {p.configured ? 'Configured' : 'Not Configured'}</p>
-                      <h3 className="text-lg font-bold text-[#0B1221] dark:text-white">{p.name}</h3>
+                      <h3 className="text-lg font-bold text-slate-950 dark:text-white">{p.name}</h3>
                       <p className="text-xs text-slate-500 mt-0.5">{p.description}</p>
                     </div>
                     <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer shrink-0">
@@ -847,7 +847,7 @@ export function AdminDashboard({
                     </label>
                   </div>
 
-                  <div className="grid grid-cols-4 gap-2 text-center bg-slate-50 dark:bg-[#0B1221] p-3 rounded-xl font-mono tabular-nums text-xs">
+                  <div className="grid grid-cols-4 gap-2 text-center bg-slate-50 dark:bg-[#070C17] p-3 rounded-xl font-mono tabular-nums text-xs">
                     <div>
                       <span className="text-[10px] text-slate-400 block">Requests</span>
                       <strong>{p.requestsMade}</strong>
@@ -931,13 +931,13 @@ export function AdminDashboard({
         <div className="space-y-4">
           <h1 className="text-2xl font-bold">Reported Content, Broken Links &amp; Duplicates</h1>
           {reports.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2E] p-10 text-center text-sm text-slate-500">
+            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#10182B] p-10 text-center text-sm text-slate-500">
               No abuse, broken-link, or duplicate reports submitted.
             </div>
           ) : (
             <div className="space-y-3">
               {reports.map((r) => (
-                <div key={r.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5 flex flex-wrap items-center justify-between gap-4">
+                <div key={r.id} className="rounded-xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5 flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <p className="text-xs text-slate-500">
                       {r.targetType} · ID: {r.targetId} · Status: <strong>{r.status}</strong>
@@ -964,7 +964,7 @@ export function AdminDashboard({
 
       {tab === 'monitoring' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5">
+          <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5">
             <h2 className="text-base font-bold mb-3 flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-rose-600" /> Failed Request Logs
             </h2>
@@ -973,7 +973,7 @@ export function AdminDashboard({
             ) : (
               <div className="space-y-2 max-h-96 overflow-y-auto">
                 {failedLogs.map((f) => (
-                  <div key={f.id} className="p-3 rounded-xl bg-slate-50 dark:bg-[#0B1221] text-xs">
+                  <div key={f.id} className="p-3 rounded-xl bg-slate-50 dark:bg-[#070C17] text-xs">
                     <p className="font-semibold text-rose-600 dark:text-rose-400">
                       {f.providerName} · {f.endpoint}
                     </p>
@@ -987,7 +987,7 @@ export function AdminDashboard({
             )}
           </div>
 
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5">
+          <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5">
             <h2 className="text-base font-bold mb-3 flex items-center gap-2">
               <Database className="w-4 h-4 text-blue-600" /> AI Request Telemetry
             </h2>
@@ -996,7 +996,7 @@ export function AdminDashboard({
             ) : (
               <div className="space-y-2 max-h-96 overflow-y-auto">
                 {aiTelemetry.map((t) => (
-                  <div key={t.id} className="p-3 rounded-xl bg-slate-50 dark:bg-[#0B1221] text-xs flex justify-between gap-3">
+                  <div key={t.id} className="p-3 rounded-xl bg-slate-50 dark:bg-[#070C17] text-xs flex justify-between gap-3">
                     <div>
                       <p className="font-semibold capitalize">{t.task}: {t.target}</p>
                       {t.error && <p className="text-rose-600 mt-0.5">{t.error}</p>}
@@ -1010,7 +1010,7 @@ export function AdminDashboard({
             )}
           </div>
 
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5">
+          <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5">
             <h2 className="text-base font-bold mb-3 flex items-center gap-2">
               <Shield className="w-4 h-4 text-violet-600" /> Admin Audit Logs
             </h2>
@@ -1019,7 +1019,7 @@ export function AdminDashboard({
             ) : (
               <div className="space-y-2 max-h-96 overflow-y-auto">
                 {auditLogs.map((log) => (
-                  <div key={log.id} className="p-3 rounded-xl bg-slate-50 dark:bg-[#0B1221] text-xs">
+                  <div key={log.id} className="p-3 rounded-xl bg-slate-50 dark:bg-[#070C17] text-xs">
                     <p className="font-semibold">{log.action} · {log.targetType}</p>
                     <p className="text-slate-500 mt-0.5">{log.details || log.targetId}</p>
                   </div>

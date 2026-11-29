@@ -105,6 +105,8 @@ export interface BusinessLead {
   source: string;
   sourceUrl?: string;
   providerId?: string;
+  photoUrl?: string;
+  photos?: string[];
   latitude?: number;
   longitude?: number;
   hasWebsite: boolean;
@@ -145,6 +147,7 @@ export interface HiringOpportunity {
   publishedAt?: string;
   sourceName: string;
   sourceUrl: string;
+  photoUrl?: string;
   aiClassification: HiringClassification;
   confidenceScore: number;
   isDemo: boolean;
@@ -183,6 +186,8 @@ export interface JobListing {
   postedDate: string;
   deadline: string;
   sourceProvider: JobSourceProvider;
+  companyLogoUrl?: string;
+  photoUrl?: string;
   originalUrl: string;
   applicationUrl: string;
   lastVerifiedAt: string;
@@ -216,6 +221,8 @@ export interface SavedJob {
   workMode: string;
   salary: string;
   sourceProvider: string;
+  companyLogoUrl?: string;
+  photoUrl?: string;
   originalUrl: string;
   applicationUrl: string;
   skills: string[];
@@ -437,6 +444,7 @@ export interface EducationInstitution {
   website?: string;
   source: string;
   sourceUrl?: string;
+  photoUrl?: string;
   rating?: number;
 }
 
@@ -478,6 +486,8 @@ export interface SavedLead {
   publicEmail?: string;
   source: string;
   sourceUrl?: string;
+  photoUrl?: string;
+  photos?: string[];
   opportunityScore?: number;
   suggestedServices?: string[];
   notes?: string;
@@ -517,6 +527,7 @@ export interface CrmPipelineItem {
   category?: string;
   location?: string;
   source?: string;
+  photoUrl?: string;
   status: CrmStatus;
   estimatedValue: number;
   followUpDate?: string;

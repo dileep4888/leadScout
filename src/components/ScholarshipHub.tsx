@@ -37,7 +37,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { apiFetch } from '../lib/apiClient';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
-import { safeHttpUrl } from '../lib/url';
+import { safeHttpUrl, safeImageUrl } from '../lib/url';
 import {
   SCHOLARSHIP_APPLICATION_STATUSES,
   type EducationInstitution,
@@ -819,7 +819,7 @@ export function ScholarshipHub({
     return (
       <article
         key={sch.id}
-        className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5 flex flex-col justify-between gap-4"
+        className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5 flex flex-col justify-between gap-4"
       >
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
@@ -854,7 +854,7 @@ export function ScholarshipHub({
           </div>
 
           <div>
-            <h3 className="text-base font-bold text-[#0B1221] dark:text-white leading-snug">
+            <h3 className="text-base font-bold text-slate-950 dark:text-white leading-snug">
               {sch.title}
             </h3>
             <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
@@ -866,7 +866,7 @@ export function ScholarshipHub({
             {sch.description || 'Details available on the official source page.'}
           </p>
 
-          <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50 dark:bg-[#0B1221] p-3 text-xs">
+          <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50 dark:bg-[#070C17] p-3 text-xs">
             <div>
               <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Amount / Benefit</span>
               <span className="font-semibold text-slate-900 dark:text-white truncate block">
@@ -975,7 +975,7 @@ export function ScholarshipHub({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-[#0B1221] dark:text-white">
+          <h1 className="text-2xl font-bold text-slate-950 dark:text-white">
             {presetTitle || 'Discover Verified Scholarships'}
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
@@ -1011,7 +1011,7 @@ export function ScholarshipHub({
           e.preventDefault();
           runScholarshipDiscovery();
         }}
-        className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5 space-y-4"
+        className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5 space-y-4"
       >
         <div>
           <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5">
@@ -1024,7 +1024,7 @@ export function ScholarshipHub({
                 value={naturalQuery}
                 onChange={(e) => setNaturalQuery(e.target.value)}
                 placeholder='e.g. "Find engineering scholarships in India for MCA students in cybersecurity" or "Fully funded UK master’s scholarships"'
-                className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1221] text-sm"
+                className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#070C17] text-sm"
               />
             </div>
             <button
@@ -1072,7 +1072,7 @@ export function ScholarshipHub({
               <select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-xs"
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-xs"
               >
                 {CATEGORIES.map((c) => (
                   <option key={c} value={c}>{c}</option>
@@ -1085,7 +1085,7 @@ export function ScholarshipHub({
             <select
               value={educationFilter}
               onChange={(e) => setEducationFilter(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-xs"
+              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-xs"
             >
               <option value="All">All Levels</option>
               {EDUCATION_LEVELS.map((l) => (
@@ -1098,7 +1098,7 @@ export function ScholarshipHub({
             <select
               value={fundingFilter}
               onChange={(e) => setFundingFilter(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-xs"
+              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-xs"
             >
               <option value="All">Any Funding</option>
               <option value="Full Funding">Full Funding</option>
@@ -1125,7 +1125,7 @@ export function ScholarshipHub({
               <select
                 value={deadlineFilter}
                 onChange={(e) => setDeadlineFilter(e.target.value)}
-                className="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-xs"
+                className="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-xs"
               >
                 <option value="All">All</option>
                 <option value="Open Only">Open / Upcoming</option>
@@ -1175,7 +1175,7 @@ export function ScholarshipHub({
       )}
 
       {filteredScholarships.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2E] p-10 text-center space-y-3">
+        <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#10182B] p-10 text-center space-y-3">
           <GraduationCap className="w-8 h-8 text-blue-600 mx-auto" />
           <p className="text-sm font-semibold text-slate-900 dark:text-white">
             {liveResults.length === 0 && !demoMode
@@ -1208,14 +1208,14 @@ export function ScholarshipHub({
       {section === 'university' && (
         <div className="pt-6 border-t border-slate-200 dark:border-slate-800 space-y-4">
           <div>
-            <h2 className="text-lg font-bold text-[#0B1221] dark:text-white flex items-center gap-2">
+            <h2 className="text-lg font-bold text-slate-950 dark:text-white flex items-center gap-2">
               <Building2 className="w-4 h-4 text-blue-600" /> Educational Institutions Lookup (Separate Directory)
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Search universities and colleges separately via Maps discovery so you can check official university financial aid portals directly.
             </p>
           </div>
-          <form onSubmit={handleSearchInstitutions} className="grid grid-cols-1 sm:grid-cols-4 gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-4">
+          <form onSubmit={handleSearchInstitutions} className="grid grid-cols-1 sm:grid-cols-4 gap-3 rounded-xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-4">
             <input
               value={instQuery}
               onChange={(e) => setInstQuery(e.target.value)}
@@ -1246,9 +1246,23 @@ export function ScholarshipHub({
           {institutions.length > 0 && (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {institutions.map((inst) => (
-                <div key={inst.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-4 space-y-1.5 text-xs">
+                <div key={inst.id} className="rounded-xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-4 space-y-2 text-xs">
+                  {(() => {
+                    const instPhoto = safeImageUrl(inst.photoUrl);
+                    return instPhoto ? (
+                      <img
+                        src={instPhoto}
+                        alt={inst.name}
+                        loading="lazy"
+                        onError={(e) => {
+                          e.currentTarget.style.display = 'none';
+                        }}
+                        className="w-full h-28 rounded-lg object-cover border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800"
+                      />
+                    ) : null;
+                  })()}
                   <p className="text-[11px] text-slate-500">{inst.category} · {inst.source}</p>
-                  <p className="font-bold text-sm text-[#0B1221] dark:text-white">{inst.name}</p>
+                  <p className="font-bold text-sm text-slate-950 dark:text-white">{inst.name}</p>
                   <p className="text-slate-600 dark:text-slate-300">{inst.address || `${inst.city}, ${inst.country}`}</p>
                   <div className="pt-2 flex items-center justify-between">
                     <span className="font-mono tabular-nums text-slate-500">
@@ -1323,7 +1337,7 @@ export function ScholarshipHub({
         <div className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h1 className="text-2xl font-bold text-[#0B1221] dark:text-white">
+              <h1 className="text-2xl font-bold text-slate-950 dark:text-white">
                 Welcome back, {effectiveProfile.fullName}
               </h1>
               <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
@@ -1364,10 +1378,10 @@ export function ScholarshipHub({
               <button
                 key={card.label}
                 onClick={card.action}
-                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-4 hover:border-blue-500 transition-colors cursor-pointer"
+                className="text-left rounded-xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-4 hover:border-blue-500 transition-colors cursor-pointer"
               >
                 <p className="text-xs text-slate-500 dark:text-slate-400">{card.label}</p>
-                <p className="mt-1 text-2xl font-bold font-mono tabular-nums text-[#0B1221] dark:text-white">
+                <p className="mt-1 text-2xl font-bold font-mono tabular-nums text-slate-950 dark:text-white">
                   {card.value}
                 </p>
               </button>
@@ -1375,7 +1389,7 @@ export function ScholarshipHub({
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5 space-y-3">
+            <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-bold">Top Matches for Your Academic Profile</h2>
                 <button onClick={() => setSection('recommended')} className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer">
@@ -1384,7 +1398,7 @@ export function ScholarshipHub({
               </div>
               <div className="space-y-2.5">
                 {recommendedScholarships.slice(0, 3).map(({ scholarship, profileScore }) => (
-                  <div key={scholarship.id} className="p-3 rounded-xl bg-slate-50 dark:bg-[#0B1221] flex items-center justify-between gap-3">
+                  <div key={scholarship.id} className="p-3 rounded-xl bg-slate-50 dark:bg-[#070C17] flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-sm font-semibold truncate">{scholarship.title}</p>
                       <p className="text-xs text-slate-500 truncate">
@@ -1399,7 +1413,7 @@ export function ScholarshipHub({
               </div>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5 space-y-3">
+            <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-bold">Upcoming Reminders &amp; Applications</h2>
                 <button onClick={() => setSection('calendar')} className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer">
@@ -1413,7 +1427,7 @@ export function ScholarshipHub({
               ) : (
                 <div className="space-y-2">
                   {reminders.slice(0, 3).map((r) => (
-                    <div key={r.id} className="p-3 rounded-xl bg-slate-50 dark:bg-[#0B1221] flex items-center justify-between text-xs">
+                    <div key={r.id} className="p-3 rounded-xl bg-slate-50 dark:bg-[#070C17] flex items-center justify-between text-xs">
                       <span className={r.completed ? 'line-through text-slate-400' : 'font-semibold'}>
                         {r.scholarshipTitle}
                       </span>
@@ -1421,7 +1435,7 @@ export function ScholarshipHub({
                     </div>
                   ))}
                   {applications.slice(0, 3).map((a) => (
-                    <div key={a.id} className="p-3 rounded-xl bg-slate-50 dark:bg-[#0B1221] flex items-center justify-between text-xs">
+                    <div key={a.id} className="p-3 rounded-xl bg-slate-50 dark:bg-[#070C17] flex items-center justify-between text-xs">
                       <span className="font-semibold truncate">{a.title}</span>
                       <span className="text-blue-600 dark:text-blue-400 font-medium shrink-0">{a.status}</span>
                     </div>
@@ -1466,7 +1480,7 @@ export function ScholarshipHub({
         <div className="space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h1 className="text-2xl font-bold text-[#0B1221] dark:text-white">Recommended Scholarships for Me</h1>
+              <h1 className="text-2xl font-bold text-slate-950 dark:text-white">Recommended Scholarships for Me</h1>
               <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
                 Ranked for {effectiveProfile.educationLevel} · {effectiveProfile.degree} · {effectiveProfile.course} · {effectiveProfile.country}
               </p>
@@ -1495,15 +1509,15 @@ export function ScholarshipHub({
       {/* 9. Saved Scholarships */}
       {section === 'saved' && (
         <div className="space-y-4">
-          <h1 className="text-2xl font-bold text-[#0B1221] dark:text-white">Saved Scholarships</h1>
+          <h1 className="text-2xl font-bold text-slate-950 dark:text-white">Saved Scholarships</h1>
           {savedList.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2E] p-10 text-center text-sm text-slate-500">
+            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#10182B] p-10 text-center text-sm text-slate-500">
               No saved scholarships yet. Click &ldquo;Save&rdquo; on any scholarship card to store it here.
             </div>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               {savedList.map((s) => (
-                <div key={s.id} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5 space-y-3">
+                <div key={s.id} className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5 space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <p className="text-xs text-slate-500">
@@ -1608,20 +1622,20 @@ export function ScholarshipHub({
       {section === 'applications' && (
         <div className="space-y-4">
           <div>
-            <h1 className="text-2xl font-bold text-[#0B1221] dark:text-white">Scholarship Application Tracker</h1>
+            <h1 className="text-2xl font-bold text-slate-950 dark:text-white">Scholarship Application Tracker</h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Track progress across 10 stages. Document checklist stores document names only — never upload Aadhaar numbers, bank passwords, or private ID files.
             </p>
           </div>
 
           {applications.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2E] p-10 text-center text-sm text-slate-500">
+            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#10182B] p-10 text-center text-sm text-slate-500">
               No scholarship applications tracked yet. Click &ldquo;Track&rdquo; on any scholarship card to begin.
             </div>
           ) : (
             <div className="space-y-3">
               {applications.map((app) => (
-                <div key={app.id} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5 space-y-3">
+                <div key={app.id} className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5 space-y-3">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <p className="text-xs font-semibold text-blue-600 dark:text-blue-400">{app.status}</p>
@@ -1672,7 +1686,7 @@ export function ScholarshipHub({
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
               <form
                 onSubmit={handleSaveApplicationEdit}
-                className="max-w-lg w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+                className="max-w-lg w-full rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-6 space-y-4 max-h-[90vh] overflow-y-auto"
               >
                 <h2 className="text-lg font-bold">Update Application: {editingApp.title}</h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1681,7 +1695,7 @@ export function ScholarshipHub({
                     <select
                       value={editingApp.status}
                       onChange={(e) => setEditingApp({ ...editingApp, status: e.target.value as ScholarshipApplicationStatus })}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
                     >
                       {SCHOLARSHIP_APPLICATION_STATUSES.map((st) => (
                         <option key={st} value={st}>{st}</option>
@@ -1792,14 +1806,14 @@ export function ScholarshipHub({
       {section === 'eligibility' && (
         <div className="space-y-6">
           <div>
-            <h1 className="text-2xl font-bold text-[#0B1221] dark:text-white">AI Scholarship Eligibility Checker</h1>
+            <h1 className="text-2xl font-bold text-slate-950 dark:text-white">AI Scholarship Eligibility Checker</h1>
             <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
               Compares your academic profile against published scholarship rules with strict 4-state transparency.
             </p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5 space-y-4">
+            <div className="lg:col-span-5 rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5 space-y-4">
               <h2 className="text-base font-bold flex items-center gap-2">
                 <ClipboardCheck className="w-4 h-4 text-blue-600" /> Select Scholarship &amp; Profile
               </h2>
@@ -1808,14 +1822,14 @@ export function ScholarshipHub({
                 <select
                   value={selectedEligScholarship?.id || ''}
                   onChange={(e) => setSelectedEligibilityId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-xs"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-xs"
                 >
                   {allSelectableScholarships.map((s) => (
                     <option key={s.id} value={s.id}>{s.title}</option>
                   ))}
                 </select>
               </div>
-              <div className="rounded-xl bg-slate-50 dark:bg-[#0B1221] p-3 text-xs space-y-1">
+              <div className="rounded-xl bg-slate-50 dark:bg-[#070C17] p-3 text-xs space-y-1">
                 <p><strong>Level:</strong> {effectiveProfile.educationLevel}</p>
                 <p><strong>Degree &amp; Course:</strong> {effectiveProfile.degree} · {effectiveProfile.course}</p>
                 <p><strong>Location:</strong> {effectiveProfile.country}{effectiveProfile.state ? `, ${effectiveProfile.state}` : ''}</p>
@@ -1839,7 +1853,7 @@ export function ScholarshipHub({
               </div>
             </div>
 
-            <div className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-6">
+            <div className="lg:col-span-7 rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-6">
               {selectedEligScholarship && eligibilityMap[selectedEligScholarship.id] ? (
                 (() => {
                   const res = eligibilityMap[selectedEligScholarship.id];
@@ -1848,7 +1862,7 @@ export function ScholarshipHub({
                       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
                         <div>
                           <p className="text-xs text-slate-500">AI Eligibility Assessment</p>
-                          <h3 className="text-lg font-bold text-[#0B1221] dark:text-white">{res.scholarshipTitle}</h3>
+                          <h3 className="text-lg font-bold text-slate-950 dark:text-white">{res.scholarshipTitle}</h3>
                         </div>
                         <div className="text-right">
                           <span
@@ -1912,7 +1926,7 @@ export function ScholarshipHub({
                         </p>
                       )}
 
-                      <div className="rounded-xl bg-slate-50 dark:bg-[#0B1221] p-3 text-xs text-slate-500 dark:text-slate-400">
+                      <div className="rounded-xl bg-slate-50 dark:bg-[#070C17] p-3 text-xs text-slate-500 dark:text-slate-400">
                         <p><strong>Disclaimer:</strong> {res.disclaimer}</p>
                         {(() => {
                           const refHref = safeHttpUrl(res.officialSourceReference);
@@ -1945,23 +1959,23 @@ export function ScholarshipHub({
       {section === 'compare' && (
         <div className="space-y-4">
           <div>
-            <h1 className="text-2xl font-bold text-[#0B1221] dark:text-white">Scholarship Comparison</h1>
+            <h1 className="text-2xl font-bold text-slate-950 dark:text-white">Scholarship Comparison</h1>
             <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
               Compare up to 3 scholarships side by side. Toggle &ldquo;Compare&rdquo; on any discovery card to customize this table.
             </p>
           </div>
           {compareScholarships.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2E] p-10 text-center text-sm text-slate-500">
+            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#10182B] p-10 text-center text-sm text-slate-500">
               No scholarships selected for comparison.
             </div>
           ) : (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] overflow-x-auto">
+            <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B1221]">
+                <thead className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#070C17]">
                   <tr>
                     <th className="py-3 px-4 font-semibold w-44">Attribute</th>
                     {compareScholarships.map((s) => (
-                      <th key={s.id} className="py-3 px-4 font-bold text-sm text-[#0B1221] dark:text-white min-w-[220px]">
+                      <th key={s.id} className="py-3 px-4 font-bold text-sm text-slate-950 dark:text-white min-w-[220px]">
                         {s.title}
                       </th>
                     ))}
@@ -2024,7 +2038,7 @@ export function ScholarshipHub({
         <div className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h1 className="text-2xl font-bold text-[#0B1221] dark:text-white">Deadline Calendar &amp; Reminders</h1>
+              <h1 className="text-2xl font-bold text-slate-950 dark:text-white">Deadline Calendar &amp; Reminders</h1>
               <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
                 View published scholarship closing dates alongside your personal reminders.
               </p>
@@ -2051,7 +2065,7 @@ export function ScholarshipHub({
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-4">
+            <div className="lg:col-span-8 rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-4">
               <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-slate-500 pb-2">
                 {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
                   <div key={d}>{d}</div>
@@ -2065,7 +2079,7 @@ export function ScholarshipHub({
                       key={idx}
                       className={`min-h-[76px] rounded-lg border p-1.5 text-xs ${
                         cell.day
-                          ? 'border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-[#0B1221]'
+                          ? 'border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-[#070C17]'
                           : 'border-transparent'
                       }`}
                     >
@@ -2098,7 +2112,7 @@ export function ScholarshipHub({
             </div>
 
             <div className="lg:col-span-4 space-y-4">
-              <form onSubmit={handleAddReminder} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5 space-y-3">
+              <form onSubmit={handleAddReminder} className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5 space-y-3">
                 <h2 className="text-sm font-bold flex items-center gap-2">
                   <CalendarIcon className="w-4 h-4 text-blue-600" /> Add Deadline Reminder
                 </h2>
@@ -2127,13 +2141,13 @@ export function ScholarshipHub({
                 </button>
               </form>
 
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5 space-y-2.5">
+              <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5 space-y-2.5">
                 <h3 className="text-sm font-bold">My Reminders ({reminders.length})</h3>
                 {reminders.length === 0 ? (
                   <p className="text-xs text-slate-500">No reminders added yet.</p>
                 ) : (
                   reminders.map((r) => (
-                    <div key={r.id} className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#0B1221] flex items-start justify-between gap-2 text-xs">
+                    <div key={r.id} className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#070C17] flex items-start justify-between gap-2 text-xs">
                       <label className="flex items-start gap-2 cursor-pointer">
                         <input
                           type="checkbox"
@@ -2178,7 +2192,7 @@ export function ScholarshipHub({
 
       {/* 14. Student Profile */}
       {section === 'profile' && (
-        <form onSubmit={handleSaveStudentProfile} className="max-w-3xl rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-6 space-y-4">
+        <form onSubmit={handleSaveStudentProfile} className="max-w-3xl rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-6 space-y-4">
           <div className="flex items-center gap-2">
             <User className="w-5 h-5 text-blue-600" />
             <h1 className="text-xl font-bold">Student Academic &amp; Eligibility Profile</h1>
@@ -2202,7 +2216,7 @@ export function ScholarshipHub({
               <select
                 value={profileForm.educationLevel}
                 onChange={(e) => setProfileForm({ ...profileForm, educationLevel: e.target.value as any })}
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
               >
                 {EDUCATION_LEVELS.map((l) => (
                   <option key={l} value={l}>{l}</option>
@@ -2298,7 +2312,7 @@ export function ScholarshipHub({
               <select
                 value={profileForm.preferredFunding}
                 onChange={(e) => setProfileForm({ ...profileForm, preferredFunding: e.target.value as any })}
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
               >
                 <option value="Any">Any</option>
                 <option value="Full Funding">Full Funding</option>
@@ -2313,7 +2327,7 @@ export function ScholarshipHub({
               <select
                 value={profileForm.incomeRange}
                 onChange={(e) => setProfileForm({ ...profileForm, incomeRange: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
               >
                 <option value="Prefer not to say">Prefer not to say</option>
                 <option value="Below ₹2.5 Lakh">Below ₹2.5 Lakh</option>
@@ -2345,11 +2359,11 @@ export function ScholarshipHub({
       {/* 15. Student Notifications */}
       {section === 'notifications' && (
         <div className="max-w-3xl space-y-4">
-          <h1 className="text-2xl font-bold text-[#0B1221] dark:text-white flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-slate-950 dark:text-white flex items-center gap-2">
             <Bell className="w-5 h-5 text-blue-600" /> Student Notifications
           </h1>
           {notifications.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2E] p-10 text-center text-sm text-slate-500">
+            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#10182B] p-10 text-center text-sm text-slate-500">
               No notifications yet. Scholarship verification updates and deadline alerts appear here.
             </div>
           ) : (
@@ -2358,7 +2372,7 @@ export function ScholarshipHub({
                 <div
                   key={n.id}
                   className={`rounded-xl border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-between gap-4 ${
-                    n.read ? 'bg-white dark:bg-[#111A2E] opacity-75' : 'bg-blue-50/70 dark:bg-blue-950/30'
+                    n.read ? 'bg-white dark:bg-[#10182B] opacity-75' : 'bg-blue-50/70 dark:bg-blue-950/30'
                   }`}
                 >
                   <div>
@@ -2393,13 +2407,13 @@ export function ScholarshipHub({
       {/* Details Modal (strict separation: Verified Source Facts vs AI Explanation) */}
       {detailSch && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-          <div className="max-w-2xl w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="max-w-2xl w-full rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-6 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-xs text-slate-500">
                   {detailSch.category} · {detailSch.sourceType} · {detailSch.sourceVerificationStatus}
                 </p>
-                <h2 className="text-xl font-bold text-[#0B1221] dark:text-white mt-0.5">{detailSch.title}</h2>
+                <h2 className="text-xl font-bold text-slate-950 dark:text-white mt-0.5">{detailSch.title}</h2>
                 <p className="text-xs text-slate-500 mt-0.5">{detailSch.provider}</p>
               </div>
               <button onClick={() => setDetailSch(null)} className="text-xs font-semibold text-slate-500 hover:text-slate-900 cursor-pointer">
@@ -2468,14 +2482,14 @@ export function ScholarshipHub({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
           <form
             onSubmit={handleSubmitReport}
-            className="max-w-md w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-6 space-y-4"
+            className="max-w-md w-full rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-6 space-y-4"
           >
             <h2 className="text-base font-bold">Report Inaccurate Scholarship</h2>
             <p className="text-xs text-slate-500">{reportTarget.title}</p>
             <select
               value={reportReason}
               onChange={(e) => setReportReason(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-xs"
+              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-xs"
             >
               <option>Broken official link or outdated deadline</option>
               <option>Suspicious or unverified scholarship portal</option>

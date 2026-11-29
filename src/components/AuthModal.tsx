@@ -11,6 +11,7 @@ interface AuthModalProps {
   initialRole?: OnboardingRole;
   onClose: () => void;
   onSuccess: () => void;
+  onOpenAdmin?: () => void;
 }
 
 export function AuthModal({
@@ -19,6 +20,7 @@ export function AuthModal({
   initialRole = 'freelancer',
   onClose,
   onSuccess,
+  onOpenAdmin,
 }: AuthModalProps) {
   const { signInWithGoogle, signInWithEmail, registerWithEmail, resetPassword } = useAuth();
   const { toast } = useToast();
@@ -95,7 +97,7 @@ export function AuthModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-4 overflow-y-auto">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-6 sm:p-7 shadow-2xl relative">
+      <div className="w-full max-w-md rounded-2xl border border-slate-200/90 dark:border-slate-800/90 bg-white dark:bg-[#10182B] p-6 sm:p-7 shadow-2xl relative">
         <button
           onClick={onClose}
           className="absolute top-4 right-4 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
@@ -106,7 +108,7 @@ export function AuthModal({
 
         <div className="mb-5">
           <p className="text-xs font-medium text-blue-600 dark:text-blue-400">ClientHunt AI Account</p>
-          <h2 className="mt-1 text-2xl font-bold text-[#0B1221] dark:text-white">
+          <h2 className="mt-1 text-2xl font-bold text-slate-950 dark:text-white">
             {mode === 'login' ? 'Sign In' : mode === 'register' ? 'Create Your Account' : 'Reset Password'}
           </h2>
         </div>
@@ -172,7 +174,7 @@ export function AuthModal({
               type="button"
               disabled={busy}
               onClick={handleGoogle}
-              className="w-full py-2.5 px-4 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2E] hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-semibold text-slate-900 dark:text-white flex items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-60"
+              className="w-full py-2.5 px-4 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070C17] hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-semibold text-slate-900 dark:text-white flex items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-60"
             >
               <ShieldCheck className="w-4 h-4 text-blue-600" />
               Continue with Google
@@ -203,7 +205,7 @@ export function AuthModal({
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder={role === 'business' ? 'e.g. Jaipur Craft Studio' : 'e.g. Aarav Sharma'}
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111A2E] text-sm text-slate-900 dark:text-white"
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm text-slate-900 dark:text-white"
               />
             </div>
           )}
@@ -218,7 +220,7 @@ export function AuthModal({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@domain.com"
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111A2E] text-sm text-slate-900 dark:text-white"
+              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm text-slate-900 dark:text-white"
             />
           </div>
 
@@ -234,7 +236,7 @@ export function AuthModal({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Minimum 6 characters"
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111A2E] text-sm text-slate-900 dark:text-white"
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm text-slate-900 dark:text-white"
               />
             </div>
           )}
@@ -277,6 +279,22 @@ export function AuthModal({
             </button>
           )}
         </div>
+
+        {onOpenAdmin && (
+          <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+            <span>Platform administrator?</span>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenAdmin();
+              }}
+              className="font-semibold text-violet-600 dark:text-violet-400 hover:underline cursor-pointer"
+            >
+              Open Admin Login
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -363,12 +381,12 @@ export function OnboardingView() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#0B1221] flex items-center justify-center p-4 sm:p-8">
-      <div className="max-w-2xl w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-6 sm:p-8">
+    <div className="min-h-screen bg-[#F6F8FB] dark:bg-[#070B14] ch-hero-ambient flex items-center justify-center p-4 sm:p-8">
+      <div className="max-w-2xl w-full rounded-2xl border border-slate-200/90 dark:border-slate-800/90 bg-white dark:bg-[#10182B] p-6 sm:p-8 shadow-xl">
         <div className="flex items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
           <div>
             <p className="text-xs font-medium text-blue-600 dark:text-blue-400">Role-Based Onboarding</p>
-            <h1 className="text-2xl font-bold text-[#0B1221] dark:text-white mt-0.5">
+            <h1 className="text-2xl font-bold text-slate-950 dark:text-white mt-0.5">
               Complete Your ClientHunt AI Profile
             </h1>
           </div>
@@ -446,7 +464,7 @@ export function OnboardingView() {
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
                   />
                 </div>
                 <div>
@@ -454,7 +472,7 @@ export function OnboardingView() {
                   <select
                     value={educationLevel}
                     onChange={(e) => setEducationLevel(e.target.value as any)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
                   >
                     <option value="High School">High School</option>
                     <option value="Diploma / Vocational">Diploma / Vocational</option>
@@ -473,7 +491,7 @@ export function OnboardingView() {
                     value={degree}
                     onChange={(e) => setDegree(e.target.value)}
                     placeholder="e.g. B.Tech, MCA, M.Sc"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
                   />
                 </div>
                 <div>
@@ -483,7 +501,7 @@ export function OnboardingView() {
                     value={course}
                     onChange={(e) => setCourse(e.target.value)}
                     placeholder="e.g. Computer Science"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
                   />
                 </div>
                 <div>
@@ -492,7 +510,7 @@ export function OnboardingView() {
                     value={specialization}
                     onChange={(e) => setSpecialization(e.target.value)}
                     placeholder="e.g. Cybersecurity, AI"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
                   />
                 </div>
               </div>
@@ -504,7 +522,7 @@ export function OnboardingView() {
                     value={institution}
                     onChange={(e) => setInstitution(e.target.value)}
                     placeholder="e.g. MNIT Jaipur"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-3">
@@ -514,7 +532,7 @@ export function OnboardingView() {
                       value={academicScore}
                       onChange={(e) => setAcademicScore(e.target.value)}
                       placeholder="e.g. 8.5 CGPA"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
                     />
                   </div>
                   <div>
@@ -523,7 +541,7 @@ export function OnboardingView() {
                       value={graduationYear}
                       onChange={(e) => setGraduationYear(e.target.value)}
                       placeholder="2027"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm font-mono tabular-nums"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm font-mono tabular-nums"
                     />
                   </div>
                 </div>
@@ -531,22 +549,22 @@ export function OnboardingView() {
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
                   <label className="block text-xs font-medium mb-1">Country *</label>
-                  <input required value={country} onChange={(e) => setCountry(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm" />
+                  <input required value={country} onChange={(e) => setCountry(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm" />
                 </div>
                 <div>
                   <label className="block text-xs font-medium mb-1">State</label>
-                  <input value={state} onChange={(e) => setState(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm" />
+                  <input value={state} onChange={(e) => setState(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm" />
                 </div>
                 <div>
                   <label className="block text-xs font-medium mb-1">City</label>
-                  <input value={city} onChange={(e) => setCity(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm" />
+                  <input value={city} onChange={(e) => setCity(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm" />
                 </div>
                 <div>
                   <label className="block text-xs font-medium mb-1">Funding Preference</label>
                   <select
                     value={preferredFunding}
                     onChange={(e) => setPreferredFunding(e.target.value as any)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
                   >
                     <option value="Any">Any</option>
                     <option value="Full Funding">Full Funding</option>
@@ -560,7 +578,7 @@ export function OnboardingView() {
                   <select
                     value={incomeRange}
                     onChange={(e) => setIncomeRange(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
                   >
                     <option value="Prefer not to say">Prefer not to say</option>
                     <option value="Below ₹2.5 Lakh / year">Below ₹2.5 Lakh / year</option>
@@ -575,7 +593,7 @@ export function OnboardingView() {
                   <input
                     value={interestsText}
                     onChange={(e) => setInterestsText(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
                   />
                 </div>
               </div>
@@ -592,7 +610,7 @@ export function OnboardingView() {
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
                   />
                 </div>
                 <div>
@@ -600,7 +618,7 @@ export function OnboardingView() {
                   <select
                     value={experienceLevel}
                     onChange={(e) => setExperienceLevel(e.target.value as any)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
                   >
                     <option value="Beginner">Beginner</option>
                     <option value="Intermediate">Intermediate</option>
@@ -616,7 +634,7 @@ export function OnboardingView() {
                   value={headline}
                   onChange={(e) => setHeadline(e.target.value)}
                   placeholder="e.g. Short-Form Video Editor & Social Media Strategist for Hospitality Brands"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -626,7 +644,7 @@ export function OnboardingView() {
                     required
                     value={servicesText}
                     onChange={(e) => setServicesText(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
                   />
                 </div>
                 <div>
@@ -635,26 +653,26 @@ export function OnboardingView() {
                     required
                     value={skillsText}
                     onChange={(e) => setSkillsText(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
                   />
                 </div>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
                   <label className="block text-xs font-medium mb-1">Country *</label>
-                  <input required value={country} onChange={(e) => setCountry(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm" />
+                  <input required value={country} onChange={(e) => setCountry(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm" />
                 </div>
                 <div>
                   <label className="block text-xs font-medium mb-1">State</label>
-                  <input value={state} onChange={(e) => setState(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm" />
+                  <input value={state} onChange={(e) => setState(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm" />
                 </div>
                 <div>
                   <label className="block text-xs font-medium mb-1">City</label>
-                  <input value={city} onChange={(e) => setCity(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm" />
+                  <input value={city} onChange={(e) => setCity(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm" />
                 </div>
                 <div>
                   <label className="block text-xs font-medium mb-1">Min Budget (₹)</label>
-                  <input type="number" value={minBudget} onChange={(e) => setMinBudget(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm font-mono tabular-nums" />
+                  <input type="number" value={minBudget} onChange={(e) => setMinBudget(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm font-mono tabular-nums" />
                 </div>
               </div>
               <div>
@@ -662,7 +680,7 @@ export function OnboardingView() {
                 <select
                   value={workPreference}
                   onChange={(e) => setWorkPreference(e.target.value as any)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
                 >
                   <option value="Remote">Remote</option>
                   <option value="On-site">On-site</option>
@@ -681,7 +699,7 @@ export function OnboardingView() {
                     value={companyName}
                     onChange={(e) => setCompanyName(e.target.value)}
                     placeholder="e.g. PinkCity Hospitality Pvt Ltd"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
                   />
                 </div>
                 <div>
@@ -690,14 +708,14 @@ export function OnboardingView() {
                     required
                     value={industry}
                     onChange={(e) => setIndustry(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
                   />
                 </div>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
                   <label className="block text-xs font-medium mb-1">Company Size</label>
-                  <select value={size} onChange={(e) => setSize(e.target.value as any)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm">
+                  <select value={size} onChange={(e) => setSize(e.target.value as any)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm">
                     <option value="Solo">Solo</option>
                     <option value="2-10">2-10</option>
                     <option value="11-50">11-50</option>
@@ -707,24 +725,24 @@ export function OnboardingView() {
                 </div>
                 <div>
                   <label className="block text-xs font-medium mb-1">Country *</label>
-                  <input required value={country} onChange={(e) => setCountry(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm" />
+                  <input required value={country} onChange={(e) => setCountry(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm" />
                 </div>
                 <div>
                   <label className="block text-xs font-medium mb-1">State</label>
-                  <input value={state} onChange={(e) => setState(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm" />
+                  <input value={state} onChange={(e) => setState(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm" />
                 </div>
                 <div>
                   <label className="block text-xs font-medium mb-1">City</label>
-                  <input value={city} onChange={(e) => setCity(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm" />
+                  <input value={city} onChange={(e) => setCity(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm" />
                 </div>
               </div>
               <div>
                 <label className="block text-xs font-medium mb-1">Website</label>
-                <input value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="https://" className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm" />
+                <input value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="https://" className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm" />
               </div>
               <div>
                 <label className="block text-xs font-medium mb-1">Company Description</label>
-                <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm" />
+                <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm" />
               </div>
             </>
           )}

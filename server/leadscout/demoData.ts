@@ -211,6 +211,16 @@ export function getDemoBusinessLeads(
   const citySlug = city.toLowerCase().replace(/[^a-z0-9]/g, '_') || 'city';
   const catSlug = category.toLowerCase().replace(/[^a-z0-9]/g, '_') || 'biz';
 
+  const demoPhoto = isGym
+    ? '/src/assets/images/demo_fitness_gym_1795950033111.jpg'
+    : isDentist
+      ? '/src/assets/images/demo_clinic_coaching_1795950033389.jpg'
+      : isCafe
+        ? '/src/assets/images/demo_cafe_courtyard_1795950032630.jpg'
+        : isSalon
+          ? '/src/assets/images/demo_boutique_studio_1795950034186.jpg'
+          : '/src/assets/images/jaipur_business_district_1795720231487.jpg';
+
   return templates.slice(0, maxLeads).map((item, idx) => ({
     id: `demo_${citySlug}_${catSlug}_${idx + 1}`,
     providerId: `demo_place_${citySlug}_${catSlug}_${idx + 1}`,
@@ -225,6 +235,8 @@ export function getDemoBusinessLeads(
     publicPhone: item.phone,
     rating: item.rating,
     reviewCount: item.reviews,
+    photoUrl: demoPhoto,
+    photos: [demoPhoto],
     hasWebsite: Boolean(item.website),
     hasInstagram: false,
     source: 'Demo Dataset',

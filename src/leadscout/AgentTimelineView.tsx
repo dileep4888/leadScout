@@ -274,7 +274,7 @@ export function AgentTimelineView({
       transition={{ duration: 0.2 }}
       className="space-y-4"
     >
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5 shadow-sm space-y-4">
+      <div className="rounded-xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-bold text-slate-950 dark:text-white">
@@ -288,7 +288,7 @@ export function AgentTimelineView({
           </div>
 
           <div className="flex items-center gap-2 text-xs">
-            <span className="px-2.5 py-1 rounded-md bg-slate-100 dark:bg-[#0B1221] font-mono tabular-nums text-slate-700 dark:text-slate-300">
+            <span className="px-2.5 py-1 rounded-md bg-slate-100 dark:bg-[#070C17] font-mono tabular-nums text-slate-700 dark:text-slate-300">
               Credits used: {creditsUsed}
             </span>
             <span className="px-2.5 py-1 rounded-md bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-medium uppercase">
@@ -347,7 +347,7 @@ export function AgentTimelineView({
         {[1, 2, 3].map((n) => (
           <div
             key={n}
-            className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-4 sm:p-5 space-y-3 animate-pulse"
+            className="rounded-xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-4 sm:p-5 space-y-3 animate-pulse"
           >
             <div className="flex items-center justify-between gap-4">
               <div className="h-4 w-48 rounded bg-slate-200 dark:bg-slate-800" />

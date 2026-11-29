@@ -7,16 +7,140 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
+:root {
+  --ch-canvas: #f6f8fb;
+  --ch-band: #eef2f7;
+  --ch-surface: #ffffff;
+  --ch-inset: #f8fafc;
+  --ch-border: rgba(15, 23, 42, 0.09);
+  --ch-ink: #0b1220;
+  --ch-ink-muted: #475569;
+  --ch-accent: #2563eb;
+  color-scheme: light;
+}
+
+html.dark {
+  --ch-canvas: #070b14;
+  --ch-band: #0b1120;
+  --ch-surface: #10182b;
+  --ch-inset: #070c17;
+  --ch-border: rgba(148, 163, 184, 0.14);
+  --ch-ink: #f1f5f9;
+  --ch-ink-muted: #94a3b8;
+  --ch-accent: #3b82f6;
+  color-scheme: dark;
+}
+
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
     font-family: var(--font-sans);
+    background-color: var(--ch-canvas);
+    color: var(--ch-ink);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
   h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-display);
+    letter-spacing: -0.015em;
   }
+
+  ::selection {
+    background-color: rgba(37, 99, 235, 0.18);
+    color: inherit;
+  }
+
+  html.dark ::selection {
+    background-color: rgba(59, 130, 246, 0.32);
+    color: #ffffff;
+  }
+
+  /* Crisp, unified form controls & focus rings */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
+  select:focus,
+  textarea:focus {
+    outline: none;
+    border-color: #3b82f6;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+  }
+
+  html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
+  html.dark select:focus,
+  html.dark textarea:focus {
+    border-color: #60a5fa;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
+  }
+
+  button:focus-visible,
+  a:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+  }
+
+  html.dark button:focus-visible,
+  html.dark a:focus-visible {
+    outline-color: #60a5fa;
+  }
+
+  /* Subtle, clean custom scrollbars */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: rgba(100, 116, 139, 0.28);
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(100, 116, 139, 0.45);
+  }
+
+  html.dark ::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.2);
+  }
+
+  html.dark ::-webkit-scrollbar-thumb:hover {
+    background: rgba(148, 163, 184, 0.35);
+  }
+}
+
+/* Studio ambient backdrop & surface utilities */
+.ch-hero-ambient {
+  background-image:
+    radial-gradient(60% 55% at 50% 0%, rgba(37, 99, 235, 0.08) 0%, transparent 72%),
+    radial-gradient(35% 35% at 85% 15%, rgba(14, 165, 233, 0.06) 0%, transparent 70%);
+}
+
+html.dark .ch-hero-ambient {
+  background-image:
+    radial-gradient(60% 55% at 50% 0%, rgba(37, 99, 235, 0.18) 0%, transparent 72%),
+    radial-gradient(35% 35% at 85% 12%, rgba(56, 189, 248, 0.09) 0%, transparent 70%);
+}
+
+.ch-card-surface {
+  background-color: var(--ch-surface);
+  border-color: var(--ch-border);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+html.dark .ch-card-surface {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035), 0 8px 24px -16px rgba(0, 0, 0, 0.65);
 }
 
 .tabular-nums {
@@ -25,6 +149,12 @@
 
 .text-balance {
   text-wrap: balance;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
 }
 
 /* Ensure Leaflet map tiles and controls stay cleanly layered */

@@ -25,6 +25,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useTheme } from '../context/ThemeContext';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { safeImageUrl } from '../lib/url';
 import {
   CRM_STATUSES,
   type CrmActivity,
@@ -102,15 +103,11 @@ export function FreelancerOverview({
   const conversionRate =
     contactedCount > 0 ? Math.round((repliedCount / contactedCount) * 100) : 0;
 
-  const stats = [
-    { label: 'Saved Leads', value: savedLeads.length },
-    { label: 'CRM Pipeline Leads', value: crmItems.length },
-    { label: 'Contacted Businesses', value: contactedCount },
-    { label: 'Replies Received', value: repliedCount },
-    { label: 'Marketplace Projects Open', value: publishedProjectsCount },
+  const primaryStats = [
+    { label: 'CRM Pipeline', value: crmItems.length },
+    { label: 'Contacted', value: contactedCount },
+    { label: 'Reply Rate', value: `${conversionRate}%` },
     { label: 'Projects Won', value: projectsWon },
-    { label: 'Reply Conversion Rate', value: `${conversionRate}%` },
-    { label: 'Saved Pitch Drafts', value: drafts.length },
   ];
 
   const isEmpty = savedLeads.length === 0 && crmItems.length === 0 && proposals.length === 0;
@@ -119,60 +116,65 @@ export function FreelancerOverview({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-[#0B1221] dark:text-white">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-950 dark:text-white">
             Welcome, {freelancerProfile?.fullName || 'Freelancer'}
           </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
-            Live metrics calculated directly from your Firestore records. Zero invented statistics.
+          <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
+            Live workspace pipeline synced with your saved leads and proposals.
           </p>
         </div>
         <button
           onClick={onGoToDiscover}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold cursor-pointer self-start"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer self-start"
         >
           Discover Leads <ArrowRight className="w-4 h-4" />
         </button>
       </div>
 
-      {/* Real Metrics Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {stats.map((st) => (
-          <div
-            key={st.label}
-            className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-4"
-          >
-            <p className="text-xs text-slate-500 dark:text-slate-400">{st.label}</p>
-            <p className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-[#0B1221] dark:text-white">
-              {st.value}
-            </p>
-          </div>
-        ))}
+      {/* Unified 4-KPI Hairline Strip + Inline Summary */}
+      <div className="rounded-xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] overflow-hidden">
+        <div className="grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 dark:divide-slate-800/80">
+          {primaryStats.map((st) => (
+            <div key={st.label} className="p-4 sm:p-5">
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{st.label}</p>
+              <p className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-950 dark:text-white">
+                {st.value}
+              </p>
+            </div>
+          ))}
+        </div>
+        <div className="px-4 sm:px-5 py-2.5 bg-slate-50/70 dark:bg-[#0B1120] border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center gap-x-6 gap-y-1 text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums">
+          <span>Saved Leads: <strong className="text-slate-900 dark:text-white">{savedLeads.length}</strong></span>
+          <span>Replies: <strong className="text-slate-900 dark:text-white">{repliedCount}</strong></span>
+          <span>Open Projects: <strong className="text-slate-900 dark:text-white">{publishedProjectsCount}</strong></span>
+          <span>Saved Pitches: <strong className="text-slate-900 dark:text-white">{drafts.length}</strong></span>
+        </div>
       </div>
 
       {isEmpty && (
-        <div className="rounded-2xl border border-blue-200 dark:border-blue-900/70 bg-blue-50/50 dark:bg-blue-950/20 p-6">
-          <h2 className="text-base font-bold text-[#0B1221] dark:text-white">
+        <div className="rounded-xl border border-blue-200/80 dark:border-blue-900/60 bg-blue-50/40 dark:bg-blue-950/20 p-5 sm:p-6">
+          <h2 className="text-base font-semibold text-slate-950 dark:text-white">
             Start Your First Client Discovery Workflow
           </h2>
           <p className="text-sm text-slate-600 dark:text-slate-300 mt-1 max-w-2xl">
-            Your workspace starts clean at zero. Search local businesses in Jaipur or your target city, save strong opportunities to your CRM, or browse live freelance projects posted by businesses.
+            Search local businesses in your target city, save opportunities to your CRM, or browse live freelance projects posted by businesses.
           </p>
-          <div className="mt-4 flex flex-wrap gap-3">
-            <button onClick={onGoToDiscover} className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold cursor-pointer">
-              1. Discover Business Leads
+          <div className="mt-4 flex flex-wrap gap-2.5">
+            <button onClick={onGoToDiscover} className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer">
+              Discover Business Leads
             </button>
-            <button onClick={onGoToProjects} className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold cursor-pointer">
-              2. Browse Open Projects ({publishedProjectsCount})
+            <button onClick={onGoToProjects} className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#10182B] text-xs font-semibold cursor-pointer">
+              Browse Open Projects ({publishedProjectsCount})
             </button>
           </div>
         </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5">
+        <div className="rounded-xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-sm font-semibold text-[#0B1221] dark:text-white">CRM Pipeline Funnel</h2>
-            <button onClick={onGoToCrm} className="text-xs text-blue-600 dark:text-blue-400 hover:underline cursor-pointer">
+            <h2 className="text-sm font-semibold text-slate-950 dark:text-white">CRM Pipeline Funnel</h2>
+            <button onClick={onGoToCrm} className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer">
               Open CRM
             </button>
           </div>
@@ -187,8 +189,8 @@ export function FreelancerOverview({
           />
         </div>
 
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5">
-          <h2 className="text-sm font-semibold text-[#0B1221] dark:text-white mb-4">
+        <div className="rounded-xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5">
+          <h2 className="text-sm font-semibold text-slate-950 dark:text-white mb-4">
             Recent Saved Leads
           </h2>
           {savedLeads.length === 0 ? (
@@ -199,11 +201,27 @@ export function FreelancerOverview({
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
               {savedLeads.slice(0, 5).map((l) => (
                 <div key={l.id} className="py-2.5 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-slate-900 dark:text-white truncate">{l.businessName}</p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                      {l.category} · {l.location}
-                    </p>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {(() => {
+                      const img = safeImageUrl(l.photoUrl);
+                      return img ? (
+                        <img
+                          src={img}
+                          alt={l.businessName}
+                          loading="lazy"
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none';
+                          }}
+                          className="w-9 h-9 rounded-lg object-cover shrink-0 border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800"
+                        />
+                      ) : null;
+                    })()}
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-slate-900 dark:text-white truncate">{l.businessName}</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                        {l.category} · {l.location}
+                      </p>
+                    </div>
                   </div>
                   <span className="font-mono tabular-nums text-xs font-semibold text-blue-600 dark:text-blue-400 shrink-0">
                     {l.opportunityScore ?? '--'}/100
@@ -240,6 +258,7 @@ export function SavedLeadsView({
 
   const moveToCrm = async (item: SavedLead) => {
     if (!firebaseUser) return;
+    const safePhoto = safeImageUrl(item.photoUrl);
     try {
       await addDoc(collection(db, 'crmPipelines'), {
         ownerId: firebaseUser.uid,
@@ -248,6 +267,7 @@ export function SavedLeadsView({
         category: item.category,
         location: item.location,
         source: item.source,
+        ...(safePhoto ? { photoUrl: safePhoto.slice(0, 590) } : {}),
         status: 'Saved',
         estimatedValue: 15000,
         notes: item.notes || '',
@@ -284,7 +304,7 @@ export function SavedLeadsView({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-[#0B1221] dark:text-white">Saved Leads</h1>
+          <h1 className="text-2xl font-bold text-slate-950 dark:text-white">Saved Leads</h1>
           <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
             Leads you bookmarked for follow-up or outreach.
           </p>
@@ -295,13 +315,13 @@ export function SavedLeadsView({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Filter saved leads..."
-            className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111A2E] text-sm"
+            className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#10182B] text-sm"
           />
         </div>
       </div>
 
       {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2E] p-10 text-center">
+        <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#10182B] p-10 text-center">
           <Bookmark className="w-8 h-8 text-slate-400 mx-auto" />
           <h3 className="mt-3 text-base font-semibold">No Saved Leads</h3>
           <p className="mt-1 text-sm text-slate-500">Bookmark businesses from Discover Leads to manage them here.</p>
@@ -309,14 +329,30 @@ export function SavedLeadsView({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filtered.map((item) => (
-            <div key={item.id} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5 flex flex-col justify-between">
-              <div>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {item.category} · {item.source} {item.isDemo ? '· Sample Demo' : ''}
-                </p>
-                <h3 className="text-lg font-bold text-[#0B1221] dark:text-white mt-1">{item.businessName}</h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{item.location}</p>
-                {item.website && <p className="text-xs text-blue-600 dark:text-blue-400 mt-2 truncate">{item.website}</p>}
+            <div key={item.id} className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5 flex flex-col justify-between">
+              <div className="flex items-start gap-3">
+                {(() => {
+                  const img = safeImageUrl(item.photoUrl);
+                  return img ? (
+                    <img
+                      src={img}
+                      alt={item.businessName}
+                      loading="lazy"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }}
+                      className="w-12 h-12 rounded-xl object-cover shrink-0 border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800"
+                    />
+                  ) : null;
+                })()}
+                <div className="min-w-0">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {item.category} · {item.source} {item.isDemo ? '· Sample Demo' : ''}
+                  </p>
+                  <h3 className="text-lg font-bold text-slate-950 dark:text-white mt-1">{item.businessName}</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{item.location}</p>
+                  {item.website && <p className="text-xs text-blue-600 dark:text-blue-400 mt-2 truncate">{item.website}</p>}
+                </div>
               </div>
               <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2">
                 <button
@@ -473,7 +509,7 @@ export function CrmPipelineView() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-[#0B1221] dark:text-white">My CRM Pipeline</h1>
+          <h1 className="text-2xl font-bold text-slate-950 dark:text-white">My CRM Pipeline</h1>
           <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5 font-mono tabular-nums">
             {items.length} leads · Active Pipeline Value: ₹{pipelineValue.toLocaleString()}
           </p>
@@ -483,7 +519,7 @@ export function CrmPipelineView() {
             <button
               onClick={() => setView('table')}
               className={`px-2.5 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
-                view === 'table' ? 'bg-white dark:bg-[#0B1221] text-slate-900 dark:text-white' : 'text-slate-500'
+                view === 'table' ? 'bg-white dark:bg-[#070C17] text-slate-900 dark:text-white' : 'text-slate-500'
               }`}
             >
               <TableIcon className="w-3.5 h-3.5 inline mr-1" /> Table
@@ -491,7 +527,7 @@ export function CrmPipelineView() {
             <button
               onClick={() => setView('kanban')}
               className={`px-2.5 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
-                view === 'kanban' ? 'bg-white dark:bg-[#0B1221] text-slate-900 dark:text-white' : 'text-slate-500'
+                view === 'kanban' ? 'bg-white dark:bg-[#070C17] text-slate-900 dark:text-white' : 'text-slate-500'
               }`}
             >
               <Kanban className="w-3.5 h-3.5 inline mr-1" /> Kanban
@@ -513,13 +549,13 @@ export function CrmPipelineView() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search CRM leads..."
-            className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111A2E] text-sm"
+            className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#10182B] text-sm"
           />
         </div>
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111A2E] text-sm"
+          className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#10182B] text-sm"
         >
           <option value="All">All Pipeline Stages</option>
           {CRM_STATUSES.map((st) => <option key={st} value={st}>{st}</option>)}
@@ -527,7 +563,7 @@ export function CrmPipelineView() {
       </div>
 
       {view === 'table' ? (
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] overflow-x-auto">
+        <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
               <tr>
@@ -549,15 +585,33 @@ export function CrmPipelineView() {
                 filtered.map((item) => (
                   <tr key={item.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
                     <td className="py-3 px-4">
-                      <p className="font-semibold text-slate-900 dark:text-white">{item.businessName}</p>
-                      <p className="text-xs text-slate-500">{item.category || 'Business'} · {item.location || 'N/A'}</p>
+                      <div className="flex items-center gap-2.5">
+                        {(() => {
+                          const img = safeImageUrl(item.photoUrl);
+                          return img ? (
+                            <img
+                              src={img}
+                              alt={item.businessName}
+                              loading="lazy"
+                              onError={(e) => {
+                                e.currentTarget.style.display = 'none';
+                              }}
+                              className="w-9 h-9 rounded-lg object-cover shrink-0 border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800"
+                            />
+                          ) : null;
+                        })()}
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-900 dark:text-white">{item.businessName}</p>
+                          <p className="text-xs text-slate-500">{item.category || 'Business'} · {item.location || 'N/A'}</p>
+                        </div>
+                      </div>
                     </td>
                     <td className="py-3 px-4">
                       <select
                         disabled={item.status === 'Closed'}
                         value={item.status}
                         onChange={(e) => updateCrmField(item, { status: e.target.value as CrmStatus })}
-                        className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-xs"
+                        className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-xs"
                       >
                         {CRM_STATUSES.map((st) => <option key={st} value={st}>{st}</option>)}
                       </select>
@@ -608,15 +662,33 @@ export function CrmPipelineView() {
           {CRM_STATUSES.map((stage) => {
             const stageItems = filtered.filter((i) => i.status === stage);
             return (
-              <div key={stage} className="w-64 shrink-0 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0F172A] p-3 space-y-2.5">
+              <div key={stage} className="w-64 shrink-0 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#10182B] p-3 space-y-2.5">
                 <div className="flex items-center justify-between text-xs font-semibold">
                   <span>{stage}</span>
                   <span className="font-mono tabular-nums text-slate-500">{stageItems.length}</span>
                 </div>
                 {stageItems.map((it) => (
-                  <div key={it.id} className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-3 space-y-2">
-                    <p className="text-sm font-semibold truncate">{it.businessName}</p>
-                    <p className="text-xs font-mono tabular-nums text-slate-500">₹{it.estimatedValue.toLocaleString()}</p>
+                  <div key={it.id} className="rounded-lg border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-3 space-y-2">
+                    <div className="flex items-center gap-2">
+                      {(() => {
+                        const img = safeImageUrl(it.photoUrl);
+                        return img ? (
+                          <img
+                            src={img}
+                            alt={it.businessName}
+                            loading="lazy"
+                            onError={(e) => {
+                              e.currentTarget.style.display = 'none';
+                            }}
+                            className="w-8 h-8 rounded-md object-cover shrink-0 border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800"
+                          />
+                        ) : null;
+                      })()}
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold truncate">{it.businessName}</p>
+                        <p className="text-xs font-mono tabular-nums text-slate-500">₹{it.estimatedValue.toLocaleString()}</p>
+                      </div>
+                    </div>
                     <div className="flex items-center justify-between gap-2">
                       <select
                         disabled={it.status === 'Closed'}
@@ -640,9 +712,9 @@ export function CrmPipelineView() {
 
       {/* Selected CRM Notes & Communication Drawer */}
       {selectedItem && (
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-6 space-y-4">
+        <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-6 space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-base font-bold text-[#0B1221] dark:text-white">
+            <h3 className="text-base font-bold text-slate-950 dark:text-white">
               Communication &amp; Notes: {selectedItem.businessName}
             </h3>
             <button onClick={() => setSelectedItem(null)} className="text-xs text-slate-500 cursor-pointer">
@@ -655,14 +727,14 @@ export function CrmPipelineView() {
               rows={3}
               defaultValue={selectedItem.notes || ''}
               onBlur={(e) => updateCrmField(selectedItem, { notes: e.target.value })}
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
             />
           </div>
           <form onSubmit={logActivity} className="flex flex-col sm:flex-row gap-2">
             <select
               value={activityChannel}
               onChange={(e) => setActivityChannel(e.target.value as any)}
-              className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-xs"
+              className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-xs"
             >
               <option value="Email">Email</option>
               <option value="Instagram DM">Instagram DM</option>
@@ -676,7 +748,7 @@ export function CrmPipelineView() {
               value={activityText}
               onChange={(e) => setActivityText(e.target.value)}
               placeholder="Log outreach or reply summary..."
-              className="flex-1 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+              className="flex-1 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
             />
             <button type="submit" className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold cursor-pointer">
               Log Activity
@@ -686,7 +758,7 @@ export function CrmPipelineView() {
             {activities
               .filter((a) => a.crmId === selectedItem.id)
               .map((a) => (
-                <div key={a.id} className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#0B1221] text-xs">
+                <div key={a.id} className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#070C17] text-xs">
                   <span className="font-semibold text-blue-600 dark:text-blue-400">{a.channel}:</span> {a.summary}
                 </div>
               ))}
@@ -696,7 +768,7 @@ export function CrmPipelineView() {
 
       {addModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-          <form onSubmit={addManualLead} className="max-w-md w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-6 space-y-4">
+          <form onSubmit={addManualLead} className="max-w-md w-full rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-6 space-y-4">
             <h3 className="text-lg font-bold">Add CRM Lead</h3>
             <input required value={newLeadName} onChange={(e) => setNewLeadName(e.target.value)} placeholder="Business name *" className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent text-sm" />
             <input value={newLeadCategory} onChange={(e) => setNewLeadCategory(e.target.value)} placeholder="Category" className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent text-sm" />
@@ -786,7 +858,7 @@ export function FreelancerProjectsView() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-[#0B1221] dark:text-white">Browse ClientHunt Projects</h1>
+          <h1 className="text-2xl font-bold text-slate-950 dark:text-white">Browse ClientHunt Projects</h1>
           <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
             Live freelance briefs published directly by verified business accounts.
           </p>
@@ -797,13 +869,13 @@ export function FreelancerProjectsView() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search projects..."
-            className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111A2E] text-sm"
+            className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#10182B] text-sm"
           />
         </div>
       </div>
 
       {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2E] p-10 text-center">
+        <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#10182B] p-10 text-center">
           <Briefcase className="w-8 h-8 text-slate-400 mx-auto" />
           <h3 className="mt-3 text-base font-semibold">No Published Business Projects Yet</h3>
           <p className="mt-1 text-sm text-slate-500">
@@ -813,7 +885,7 @@ export function FreelancerProjectsView() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {filtered.map((proj) => (
-            <div key={proj.id} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-6 flex flex-col justify-between">
+            <div key={proj.id} className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-6 flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between text-xs text-slate-500">
                   <span>{proj.category} · {proj.workMode}</span>
@@ -822,7 +894,7 @@ export function FreelancerProjectsView() {
                     {proj.budgetMin.toLocaleString()} – {proj.budgetMax.toLocaleString()}
                   </span>
                 </div>
-                <h3 className="mt-2 text-lg font-bold text-[#0B1221] dark:text-white">{proj.title}</h3>
+                <h3 className="mt-2 text-lg font-bold text-slate-950 dark:text-white">{proj.title}</h3>
                 <p className="text-xs text-slate-500 mt-0.5">{proj.companyName} {proj.location ? `· ${proj.location}` : ''}</p>
                 <p className="mt-3 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{proj.description}</p>
                 <p className="mt-3 text-xs text-slate-500">Skills: {proj.requiredSkills.join(' · ')}</p>
@@ -846,7 +918,7 @@ export function FreelancerProjectsView() {
 
       {applyingProject && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-          <form onSubmit={submitProposal} className="max-w-lg w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-6 space-y-4">
+          <form onSubmit={submitProposal} className="max-w-lg w-full rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-6 space-y-4">
             <h3 className="text-lg font-bold">Submit Proposal: {applyingProject.title}</h3>
             <div>
               <label className="block text-xs font-medium mb-1">Proposal / Cover Letter *</label>
@@ -920,25 +992,25 @@ export function MyProposalsView() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-[#0B1221] dark:text-white">My Proposals</h1>
+        <h1 className="text-2xl font-bold text-slate-950 dark:text-white">My Proposals</h1>
         <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
           Track submitted, shortlisted, and accepted applications.
         </p>
       </div>
 
       {proposals.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2E] p-10 text-center">
+        <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#10182B] p-10 text-center">
           <p className="text-sm text-slate-500">You have not submitted any project proposals yet.</p>
         </div>
       ) : (
         <div className="space-y-4">
           {proposals.map((p) => (
-            <div key={p.id} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div key={p.id} className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <p className="text-xs font-semibold text-blue-600 dark:text-blue-400">
                   Status: {p.status}
                 </p>
-                <h3 className="text-base font-bold text-[#0B1221] dark:text-white mt-0.5">{p.projectTitle}</h3>
+                <h3 className="text-base font-bold text-slate-950 dark:text-white mt-0.5">{p.projectTitle}</h3>
                 <p className="text-xs text-slate-500 font-mono tabular-nums mt-1">
                   Quote: {p.currency === 'INR' ? '₹' : '$'}{p.proposedPrice.toLocaleString()} · {p.deliveryDays} days
                 </p>
@@ -999,18 +1071,18 @@ export function FreelancerAnalyticsView() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-[#0B1221] dark:text-white">Performance Analytics</h1>
+        <h1 className="text-2xl font-bold text-slate-950 dark:text-white">Performance Analytics</h1>
         <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
           Real analytics computed from your saved leads, pitch drafts, and CRM pipeline.
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-6">
+        <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-6">
           <h2 className="text-sm font-semibold mb-4">CRM Leads by Category</h2>
           <SimpleBarChart data={catData} emptyLabel="Add leads to your CRM to view category distribution" />
         </div>
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-6">
+        <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-6">
           <h2 className="text-sm font-semibold mb-4">Outreach &amp; Lead Summary</h2>
           <ActivitySparkChart
             points={[
@@ -1086,8 +1158,8 @@ export function FreelancerProfileView() {
   };
 
   return (
-    <form onSubmit={save} className="max-w-3xl rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-6 space-y-4">
-      <h1 className="text-xl font-bold text-[#0B1221] dark:text-white">My Freelancer Profile</h1>
+    <form onSubmit={save} className="max-w-3xl rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-6 space-y-4">
+      <h1 className="text-xl font-bold text-slate-950 dark:text-white">My Freelancer Profile</h1>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label className="block text-xs font-medium mb-1">Full Name *</label>
@@ -1095,7 +1167,7 @@ export function FreelancerProfileView() {
         </div>
         <div>
           <label className="block text-xs font-medium mb-1">Experience Level</label>
-          <select value={experienceLevel} onChange={(e) => setExperienceLevel(e.target.value as any)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm">
+          <select value={experienceLevel} onChange={(e) => setExperienceLevel(e.target.value as any)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm">
             <option value="Beginner">Beginner</option>
             <option value="Intermediate">Intermediate</option>
             <option value="Senior">Senior</option>
@@ -1138,7 +1210,7 @@ export function FreelancerProfileView() {
         <input type="number" value={minBudget} onChange={(e) => setMinBudget(e.target.value)} placeholder="Min ₹" className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent text-sm font-mono" />
       </div>
       <div className="flex items-center justify-between pt-2">
-        <select value={workPreference} onChange={(e) => setWorkPreference(e.target.value as any)} className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm">
+        <select value={workPreference} onChange={(e) => setWorkPreference(e.target.value as any)} className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm">
           <option value="Remote">Remote</option>
           <option value="On-site">On-site</option>
           <option value="Hybrid">Hybrid</option>
@@ -1210,7 +1282,7 @@ export function AccountSettingsView() {
 
   return (
     <div className="max-w-2xl space-y-6">
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-6 space-y-4">
+      <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-6 space-y-4">
         <h2 className="text-lg font-bold">Appearance &amp; Notifications</h2>
         <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
           <span className="text-sm">Color Theme ({theme === 'dark' ? 'Dark Mode' : 'Light Mode'})</span>
@@ -1234,14 +1306,14 @@ export function AccountSettingsView() {
         ))}
       </div>
 
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-6">
+      <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-6">
         <h2 className="text-base font-bold">Payments &amp; Billing Status</h2>
         <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
           Online payment processing is currently unavailable in this preview environment. No automated charges or escrow transactions are simulated.
         </p>
       </div>
 
-      <div className="rounded-2xl border border-rose-200 dark:border-rose-900 bg-white dark:bg-[#111A2E] p-6">
+      <div className="rounded-2xl border border-rose-200 dark:border-rose-900 bg-white dark:bg-[#10182B] p-6">
         <h2 className="text-base font-bold text-rose-700 dark:text-rose-400">Delete Account Data</h2>
         <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
           Permanently remove your profile, saved leads, CRM pipeline, and notification settings.

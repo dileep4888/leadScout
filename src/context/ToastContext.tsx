@@ -65,7 +65,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           <div
             key={t.id}
             role="status"
-            className="pointer-events-auto flex items-start gap-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111A2E] p-3.5 shadow-lg text-slate-900 dark:text-slate-100"
+            className="pointer-events-auto flex items-start gap-3 rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-white dark:bg-[#10182B] p-3.5 shadow-lg shadow-slate-900/5 dark:shadow-black/40 text-slate-900 dark:text-slate-100"
           >
             {t.variant === 'success' && <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />}
             {t.variant === 'error' && <AlertCircle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />}
@@ -89,8 +89,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
       {/* Accessible Confirmation Dialog */}
       {confirmState && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200/90 dark:border-slate-800/90 bg-white dark:bg-[#10182B] p-6 shadow-2xl">
             <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
               {confirmState.options.title}
             </h3>

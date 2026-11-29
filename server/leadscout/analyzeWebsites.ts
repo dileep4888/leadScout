@@ -133,12 +133,23 @@ export async function analyzeSingleLeadWebsite(
       ...(check.socialLinks?.instagram ? { instagramUrl: check.socialLinks.instagram } : {}),
       ...(typeof check.loadTimeMs === 'number' ? { approxResponseTimeMs: check.loadTimeMs } : {}),
       ...(check.title ? { title: check.title } : {}),
+      ...(check.imageUrl ? { imageUrl: check.imageUrl } : {}),
       ...(check.error ? { error: check.error } : {}),
     };
+
+    const resolvedPhotoUrl = lead.photoUrl || check.imageUrl;
+    const resolvedPhotos =
+      lead.photos && lead.photos.length > 0
+        ? lead.photos
+        : check.imageUrl
+          ? [check.imageUrl]
+          : undefined;
 
     return {
       lead: {
         ...lead,
+        ...(resolvedPhotoUrl ? { photoUrl: resolvedPhotoUrl } : {}),
+        ...(resolvedPhotos ? { photos: resolvedPhotos } : {}),
         websiteCheck,
         confidence: computePhaseCConfidence(lead, websiteCheck),
       },

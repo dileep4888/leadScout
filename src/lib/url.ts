@@ -44,6 +44,32 @@ export function safeHttpUrl(
   }
 }
 
+export function safeImageUrl(raw?: string | null): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || /[\r\n\0]/.test(trimmed)) return null;
+
+  if (
+    trimmed.startsWith('/api/discovery/place-photo?') ||
+    ((trimmed.startsWith('/src/assets/') || trimmed.startsWith('/assets/')) &&
+      !trimmed.includes('..') &&
+      !trimmed.startsWith('//'))
+  ) {
+    return trimmed;
+  }
+
+  return safeHttpUrl(trimmed);
+}
+
+export function escapeHtml(raw?: string | null): string {
+  return String(raw ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export function safeDocId(raw: string, fallbackPrefix = 'item'): string {
   const cleaned = String(raw || '')
     .replace(/[^a-zA-Z0-9_-]/g, '_')

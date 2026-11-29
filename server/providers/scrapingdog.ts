@@ -12,6 +12,7 @@ import {
   getEffectiveProviderKey,
   isProviderConfigured,
   isProviderEnabled,
+  isSafePublicUrl,
   parseCredentialFormat,
   recordProviderUsage,
   sanitizeLeadId,
@@ -33,6 +34,18 @@ interface ScrapingdogMapsResult {
   google_maps_url?: string;
   open_state?: string;
   hours?: string | string[];
+  thumbnail?: string;
+  thumbnail_url?: string;
+  serpapi_thumbnail?: string;
+  image?: string;
+  photo?: string;
+  photo_url?: string;
+  main_image?: string;
+  cover_photo?: string;
+  photos?: unknown[];
+  photos_sample?: unknown[];
+  images?: unknown[];
+  media?: unknown[];
   gps_coordinates?: {
     latitude?: number;
     longitude?: number;
@@ -56,6 +69,8 @@ interface ScrapingdogJobResult {
   description?: string;
   source_link?: string;
   share_link?: string;
+  thumbnail?: string;
+  company_logo?: string;
   detected_extensions?: {
     posted_at?: string;
     schedule_type?: string;
@@ -134,6 +149,181 @@ function extractConfirmedCredits(res: Response): number | null {
   return Number.isFinite(num) ? num : null;
 }
 
+const GOOGLE_PLACE_PHOTO_NAME_RE = /^places\/[A-Za-z0-9_-]{3,160}\/photos\/[A-Za-z0-9_-]{3,240}$/;
+const MAX_GOOGLE_PHOTOS = 10;
+
+function normalizePhotoCandidate(raw: unknown): string | undefined {
+  let candidate = '';
+  if (typeof raw === 'string') {
+    candidate = raw.trim();
+  } else if (raw && typeof raw === 'object') {
+    const obj = raw as Record<string, unknown>;
+    const val =
+      obj.image ||
+      obj.original ||
+      obj.large ||
+      obj.high_res ||
+      obj.photo_url ||
+      obj.url ||
+      obj.link ||
+      obj.photo ||
+      obj.thumbnail ||
+      obj.thumbnail_url ||
+      obj.src;
+    if (typeof val === 'string') {
+      candidate = val.trim();
+    }
+  }
+  if (!candidate || candidate.length > 580) return undefined;
+  if (candidate.startsWith('/api/discovery/place-photo?')) return candidate;
+  if (!isSafePublicUrl(candidate)) return undefined;
+  return candidate;
+}
+
+function extractNormalizedPhotos(rawObj: any, limit = MAX_GOOGLE_PHOTOS): string[] {
+  if (!rawObj || typeof rawObj !== 'object') return [];
+  const candidates: unknown[] = [];
+  for (const listKey of ['photos', 'photos_sample', 'images', 'media']) {
+    if (Array.isArray(rawObj[listKey])) {
+      candidates.push(...rawObj[listKey]);
+    }
+  }
+  for (const singleKey of ['image', 'photo', 'photo_url', 'main_image', 'cover_photo', 'thumbnail', 'thumbnail_url', 'serpapi_thumbnail']) {
+    if (rawObj[singleKey]) {
+      candidates.push(rawObj[singleKey]);
+    }
+  }
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const c of candidates) {
+    const clean = normalizePhotoCandidate(c);
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      out.push(clean);
+      if (out.length >= limit) break;
+    }
+  }
+  return out;
+}
+
+function mapGooglePlacePhotos(photos: unknown, limit = MAX_GOOGLE_PHOTOS): string[] {
+  if (!Array.isArray(photos)) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const ph of photos) {
+    const name = ph && typeof ph === 'object' ? String((ph as { name?: unknown }).name || '').trim() : '';
+    if (!GOOGLE_PLACE_PHOTO_NAME_RE.test(name)) continue;
+    const proxyUrl = `/api/discovery/place-photo?name=${encodeURIComponent(name)}`;
+    if (proxyUrl.length <= 580 && !seen.has(proxyUrl)) {
+      seen.add(proxyUrl);
+      out.push(proxyUrl);
+      if (out.length >= limit) break;
+    }
+  }
+  return out;
+}
+
+function mergeUniquePhotos(existing: Array<string | undefined>, incoming: Array<string | undefined>, limit = MAX_GOOGLE_PHOTOS): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const url of [...existing, ...incoming]) {
+    if (!url) continue;
+    const clean = url.trim();
+    if (!clean || clean.length > 580 || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+export async function fetchScrapingdogPlacePhotos(params: {
+  dataId: string;
+  apiKey: string;
+  baseUrl?: string;
+  resolvedFrom: ProviderId;
+  limit?: number;
+  signal?: AbortSignal;
+}): Promise<{ photos: string[]; creditsUsed: number; cached: boolean; error?: string }> {
+  const limit = Math.min(MAX_GOOGLE_PHOTOS, Math.max(1, params.limit || MAX_GOOGLE_PHOTOS));
+  const cacheKey = `sd_gmaps_photos:${params.dataId}:${limit}`;
+  const cached = getCachedResult<string[]>(cacheKey);
+  if (cached) {
+    return { photos: cached.slice(0, limit), creditsUsed: 0, cached: true };
+  }
+
+  if (!canConsumeQuota(params.resolvedFrom)) {
+    return { photos: [], creditsUsed: 0, cached: false, error: 'Quota cap reached' };
+  }
+
+  let origin = 'https://api.scrapingdog.com';
+  if (params.baseUrl) {
+    try {
+      origin = new URL(params.baseUrl).origin;
+    } catch {
+      // use default Scrapingdog origin
+    }
+  }
+
+  const buildUrl = (pageToken?: string) => {
+    const url = new URL(`${origin}/google_maps/photos`);
+    url.searchParams.set('api_key', params.apiKey);
+    url.searchParams.set('data_id', params.dataId);
+    if (pageToken) {
+      url.searchParams.set('next_page_token', pageToken);
+    }
+    return url.toString();
+  };
+
+  try {
+    const timeoutSignal = params.signal
+      ? AbortSignal.any([AbortSignal.timeout(12000), params.signal])
+      : AbortSignal.timeout(12000);
+
+    let res = await fetch(buildUrl(), { signal: timeoutSignal });
+    if (res.status === 202) {
+      await sleep(1800);
+      res = await fetch(buildUrl(), { signal: timeoutSignal });
+    }
+    if (!res.ok) {
+      const msg = mapHttpStatusMessage('Google Maps Photos', res.status);
+      recordProviderUsage(params.resolvedFrom, false, 0, msg, { endpoint: 'google_maps/photos' });
+      return { photos: [], creditsUsed: 0, cached: false, error: msg };
+    }
+
+    const data = (await res.json()) as {
+      photos?: unknown[];
+      images?: unknown[];
+      results?: unknown[];
+      message?: string;
+      scrapingdog_pagination?: { next_page_token?: string };
+    };
+
+    if (data.message && !data.photos && !data.images && !data.results) {
+      return { photos: [], creditsUsed: 0, cached: false, error: data.message };
+    }
+
+    recordProviderUsage(params.resolvedFrom, true, 1, undefined, {
+      endpoint: 'google_maps/photos',
+      confirmedRemainingCredits: extractConfirmedCredits(res),
+    });
+
+    const photos = extractNormalizedPhotos(
+      {
+        photos: data.photos,
+        images: data.images,
+        media: data.results,
+      },
+      limit
+    );
+    setCachedResult(cacheKey, photos, 24 * 60 * 60 * 1000);
+    return { photos, creditsUsed: 1, cached: false };
+  } catch (err) {
+    const msg = formatProviderError('Google Maps Photos', err, 'Failed to fetch place photos', 12);
+    return { photos: [], creditsUsed: 0, cached: false, error: msg };
+  }
+}
+
 // ============================================================================
 // A. GOOGLE_MAPS_SEARCH_API — Business & Locality Discovery
 // ============================================================================
@@ -146,10 +336,16 @@ export async function searchScrapingdogMaps(params: {
   locality?: string;
   category: string;
   service: string;
+  pageToken?: string;
+  page?: number;
+  includePhotos?: boolean;
+  signal?: AbortSignal;
 }): Promise<{
   configured: boolean;
   enabled: boolean;
   leads: BusinessLead[];
+  nextPageToken?: string;
+  creditsUsed?: number;
   error?: string;
 }> {
   if (!isProviderEnabled('google_maps_search') && !isProviderEnabled('scrapingdog')) {
@@ -186,24 +382,33 @@ export async function searchScrapingdogMaps(params: {
   // Branch 1: Official Google Places API (New) if secret is AIza...
   if (cred.mode === 'google_official') {
     try {
+      const requestBody: Record<string, unknown> = {
+        textQuery: fullQuery,
+        maxResultCount: 20,
+      };
+      if (params.pageToken) {
+        requestBody.pageToken = params.pageToken;
+      }
       const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'X-Goog-Api-Key': cred.apiKey,
           'X-Goog-FieldMask':
-            'places.id,places.displayName,places.formattedAddress,places.websiteUri,places.nationalPhoneNumber,places.googleMapsUri,places.rating,places.userRatingCount,places.primaryTypeDisplayName,places.location',
+            'places.id,places.displayName,places.formattedAddress,places.websiteUri,places.nationalPhoneNumber,places.googleMapsUri,places.rating,places.userRatingCount,places.primaryTypeDisplayName,places.location,places.photos,nextPageToken',
         },
-        body: JSON.stringify({ textQuery: fullQuery, maxResultCount: 20 }),
-        signal: AbortSignal.timeout(SCRAPINGDOG_TIMEOUT_MS),
+        body: JSON.stringify(requestBody),
+        signal: params.signal
+          ? AbortSignal.any([AbortSignal.timeout(SCRAPINGDOG_TIMEOUT_MS), params.signal])
+          : AbortSignal.timeout(SCRAPINGDOG_TIMEOUT_MS),
       });
       if (!res.ok) {
         const text = await res.text();
         const msg = `Google Maps Places Search HTTP ${res.status}: ${text.slice(0, 160)}`;
         recordProviderUsage(resolvedFrom, false, 0, msg, { endpoint: 'places:searchText' });
-        return { configured: true, enabled: true, leads: [], error: msg };
+        return { configured: true, enabled: true, leads: [], creditsUsed: 0, error: msg };
       }
-      const data = (await res.json()) as { places?: any[] };
+      const data = (await res.json()) as { places?: any[]; nextPageToken?: string };
       recordProviderUsage(resolvedFrom, true, 5, undefined, {
         endpoint: 'places:searchText',
         confirmedRemainingCredits: extractConfirmedCredits(res),
@@ -213,6 +418,7 @@ export async function searchScrapingdogMaps(params: {
         const website = p.websiteUri ? String(p.websiteUri).slice(0, 390) : undefined;
         const phone = p.nationalPhoneNumber ? String(p.nationalPhoneNumber).slice(0, 55) : undefined;
         const hasWebsite = Boolean(website);
+        const photos = mapGooglePlacePhotos(p.photos);
         return {
           id: sanitizeLeadId('gm_search', p.id, idx),
           businessName: String(p.displayName?.text || 'Unnamed Business').slice(0, 190),
@@ -228,6 +434,8 @@ export async function searchScrapingdogMaps(params: {
           source: 'Google Maps Search',
           sourceUrl: p.googleMapsUri ? String(p.googleMapsUri).slice(0, 590) : undefined,
           providerId: p.id ? String(p.id).slice(0, 130) : undefined,
+          photoUrl: photos[0],
+          photos: photos.length > 0 ? photos : undefined,
           latitude: p.location?.latitude,
           longitude: p.location?.longitude,
           rating: p.rating,
@@ -251,11 +459,17 @@ export async function searchScrapingdogMaps(params: {
           lastVerifiedAt: now,
         };
       });
-      return { configured: true, enabled: true, leads };
+      return {
+        configured: true,
+        enabled: true,
+        leads,
+        nextPageToken: data.nextPageToken,
+        creditsUsed: 5,
+      };
     } catch (err) {
       const msg = formatProviderError('Google Maps Search', err, 'Google Maps Search request failed');
       recordProviderUsage(resolvedFrom, false, 0, msg, { endpoint: 'places:searchText' });
-      return { configured: true, enabled: true, leads: [], error: msg };
+      return { configured: true, enabled: true, leads: [], creditsUsed: 0, error: msg };
     }
   }
 
@@ -268,12 +482,18 @@ export async function searchScrapingdogMaps(params: {
   url.searchParams.set('country', countryCode);
   url.searchParams.set('domain', googleDomain);
   url.searchParams.set('language', 'en');
+  if (typeof params.page === 'number' && params.page > 0) {
+    url.searchParams.set('page', String(params.page));
+  }
 
   try {
-    let res = await fetch(url.toString(), { signal: AbortSignal.timeout(MAPS_TIMEOUT_MS) });
+    const mapsSignal = params.signal
+      ? AbortSignal.any([AbortSignal.timeout(MAPS_TIMEOUT_MS), params.signal])
+      : AbortSignal.timeout(MAPS_TIMEOUT_MS);
+    let res = await fetch(url.toString(), { signal: mapsSignal });
     if (res.status === 202) {
       await sleep(3000);
-      res = await fetch(url.toString(), { signal: AbortSignal.timeout(MAPS_TIMEOUT_MS) });
+      res = await fetch(url.toString(), { signal: mapsSignal });
     }
     if (!res.ok) {
       const msg = mapHttpStatusMessage('Google Maps Search', res.status);
@@ -311,6 +531,7 @@ export async function searchScrapingdogMaps(params: {
       const fallbackMapsUrl = item.place_id
         ? `https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(item.place_id)}`
         : undefined;
+      const photos = extractNormalizedPhotos(item);
       return {
         id: sanitizeLeadId('gm_maps', item.place_id || item.data_id, idx),
         businessName: (item.title || 'Unnamed Business').slice(0, 190),
@@ -327,6 +548,8 @@ export async function searchScrapingdogMaps(params: {
         sourceUrl: (item.google_maps_url || fallbackMapsUrl || '').slice(0, 590) || undefined,
         providerId: (item.place_id || item.data_id) ? String(item.place_id || item.data_id).slice(0, 130) : undefined,
         dataId: item.data_id ? String(item.data_id).slice(0, 140) : undefined,
+        photoUrl: photos[0],
+        photos: photos.length > 0 ? photos : undefined,
         latitude: item.gps_coordinates?.latitude,
         longitude: item.gps_coordinates?.longitude,
         rating: item.rating,
@@ -347,11 +570,44 @@ export async function searchScrapingdogMaps(params: {
       };
     });
 
-    return { configured: true, enabled: true, leads };
+    let photoCreditsUsed = 0;
+    if (params.includePhotos !== false && !params.signal?.aborted) {
+      const toHydrate = leads.filter(
+        (lead) => lead.dataId && (!lead.photos || lead.photos.length < 2)
+      );
+      const BATCH_SIZE = 5;
+      for (let i = 0; i < toHydrate.length; i += BATCH_SIZE) {
+        if (params.signal?.aborted || !canConsumeQuota(resolvedFrom)) break;
+        const batch = toHydrate.slice(i, i + BATCH_SIZE);
+        const batchResults = await Promise.all(
+          batch.map(async (lead) => {
+            const photoRes = await fetchScrapingdogPlacePhotos({
+              dataId: lead.dataId!,
+              apiKey: cred.apiKey,
+              baseUrl: cred.baseUrl,
+              resolvedFrom,
+              limit: MAX_GOOGLE_PHOTOS,
+              signal: params.signal,
+            });
+            return { lead, photoRes };
+          })
+        );
+        for (const { lead, photoRes } of batchResults) {
+          photoCreditsUsed += photoRes.creditsUsed;
+          if (photoRes.photos.length > 0) {
+            const merged = mergeUniquePhotos(photoRes.photos, lead.photos || [], MAX_GOOGLE_PHOTOS);
+            lead.photoUrl = merged[0];
+            lead.photos = merged;
+          }
+        }
+      }
+    }
+
+    return { configured: true, enabled: true, leads, creditsUsed: 5 + photoCreditsUsed };
   } catch (err) {
     const msg = formatProviderError('Google Maps Search', err, 'Google Maps Search request failed', 30);
     recordProviderUsage(resolvedFrom, false, 0, msg, { endpoint: 'google_maps' });
-    return { configured: true, enabled: true, leads: [], error: msg };
+    return { configured: true, enabled: true, leads: [], creditsUsed: 0, error: msg };
   }
 }
 
@@ -432,7 +688,7 @@ export async function enrichPlaceWithGoogleMapsPlaces(params: {
         headers: {
           'X-Goog-Api-Key': cred.apiKey,
           'X-Goog-FieldMask':
-            'id,displayName,formattedAddress,nationalPhoneNumber,internationalPhoneNumber,websiteUri,googleMapsUri,primaryTypeDisplayName,regularOpeningHours,rating,userRatingCount,location',
+            'id,displayName,formattedAddress,nationalPhoneNumber,internationalPhoneNumber,websiteUri,googleMapsUri,primaryTypeDisplayName,regularOpeningHours,rating,userRatingCount,location,photos',
         },
         signal: AbortSignal.timeout(SCRAPINGDOG_TIMEOUT_MS),
       });
@@ -448,6 +704,7 @@ export async function enrichPlaceWithGoogleMapsPlaces(params: {
         confirmedRemainingCredits: extractConfirmedCredits(res),
       });
       const now = new Date().toISOString();
+      const photos = mapGooglePlacePhotos(p.photos);
       const enriched: Partial<BusinessLead> = {
         businessName: p.displayName?.text || params.businessName,
         address: p.formattedAddress || undefined,
@@ -456,6 +713,8 @@ export async function enrichPlaceWithGoogleMapsPlaces(params: {
         hasWebsite: Boolean(p.websiteUri),
         sourceUrl: p.googleMapsUri || undefined,
         category: p.primaryTypeDisplayName?.text || undefined,
+        photoUrl: photos[0],
+        photos: photos.length > 0 ? photos : undefined,
         openingHours: Array.isArray(p.regularOpeningHours?.weekdayDescriptions)
           ? p.regularOpeningHours.weekdayDescriptions.slice(0, 7)
           : undefined,
@@ -525,6 +784,21 @@ export async function enrichPlaceWithGoogleMapsPlaces(params: {
           ? [place.open_state]
           : undefined;
 
+    let enrichedPhotos = extractNormalizedPhotos(place, MAX_GOOGLE_PHOTOS);
+    const resolvedDataId = params.dataId || (typeof place.data_id === 'string' ? place.data_id : undefined);
+    if (resolvedDataId && enrichedPhotos.length < MAX_GOOGLE_PHOTOS) {
+      const sdPhotoRes = await fetchScrapingdogPlacePhotos({
+        dataId: resolvedDataId,
+        apiKey: cred.apiKey,
+        baseUrl: cred.baseUrl,
+        resolvedFrom: trackId,
+        limit: MAX_GOOGLE_PHOTOS,
+      });
+      if (sdPhotoRes.photos.length > 0) {
+        enrichedPhotos = mergeUniquePhotos(sdPhotoRes.photos, enrichedPhotos, MAX_GOOGLE_PHOTOS);
+      }
+    }
+
     const enriched: Partial<BusinessLead> = {
       businessName: place.title || params.businessName,
       address: place.address || undefined,
@@ -533,6 +807,9 @@ export async function enrichPlaceWithGoogleMapsPlaces(params: {
       hasWebsite: Boolean(place.website),
       sourceUrl: place.google_maps_url || place.link || undefined,
       category: place.type || (Array.isArray(place.types) ? place.types[0] : undefined),
+      dataId: resolvedDataId,
+      photoUrl: enrichedPhotos[0],
+      photos: enrichedPhotos.length > 0 ? enrichedPhotos : undefined,
       openingHours,
       rating: typeof place.rating === 'number' ? place.rating : undefined,
       reviewCount: typeof place.reviews === 'number' ? place.reviews : undefined,
@@ -550,6 +827,106 @@ export async function enrichPlaceWithGoogleMapsPlaces(params: {
     recordProviderUsage(trackId, false, 0, msg, { endpoint: 'google_maps/places' });
     return { configured: true, enabled: true, cached: false, enriched: null, error: msg };
   }
+}
+
+export async function fetchGooglePlacePhotosOnDemand(params: {
+  providerId?: string;
+  dataId?: string;
+  businessName?: string;
+  limit?: number;
+}): Promise<{
+  configured: boolean;
+  enabled: boolean;
+  cached: boolean;
+  photos: string[];
+  error?: string;
+}> {
+  const limit = Math.min(MAX_GOOGLE_PHOTOS, Math.max(1, params.limit || MAX_GOOGLE_PHOTOS));
+  if (!isProviderEnabled('google_maps_places') && !isProviderEnabled('google_maps_search') && !isProviderEnabled('scrapingdog')) {
+    return { configured: true, enabled: false, cached: false, photos: [], error: 'Google Maps providers are disabled by admin.' };
+  }
+
+  const { key: rawKey, resolvedFrom } = getEffectiveProviderKey('google_maps_places', [
+    'google_maps_search',
+    'scrapingdog',
+  ]);
+  if (!rawKey) {
+    return { configured: false, enabled: true, cached: false, photos: [], error: 'No Google Maps or Scrapingdog API key configured.' };
+  }
+
+  const cred = parseCredentialFormat(rawKey);
+  if (cred.mode === 'google_official') {
+    if (!params.providerId) {
+      return { configured: true, enabled: true, cached: false, photos: [], error: 'Missing Google Place ID.' };
+    }
+    const cacheKey = `gp_photos:${params.providerId}:${limit}`;
+    const cached = getCachedResult<string[]>(cacheKey);
+    if (cached) {
+      return { configured: true, enabled: true, cached: true, photos: cached.slice(0, limit) };
+    }
+    try {
+      const res = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(params.providerId)}`, {
+        headers: {
+          'X-Goog-Api-Key': cred.apiKey,
+          'X-Goog-FieldMask': 'photos',
+        },
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!res.ok) {
+        return { configured: true, enabled: true, cached: false, photos: [], error: `Google Places HTTP ${res.status}` };
+      }
+      const data = (await res.json()) as { photos?: unknown };
+      const photos = mapGooglePlacePhotos(data.photos, limit);
+      setCachedResult(cacheKey, photos, 24 * 60 * 60 * 1000);
+      return { configured: true, enabled: true, cached: false, photos };
+    } catch (err) {
+      return {
+        configured: true,
+        enabled: true,
+        cached: false,
+        photos: [],
+        error: formatProviderError('Google Places Photos', err, 'Failed to fetch Google photos', 12),
+      };
+    }
+  }
+
+  let dataId = params.dataId;
+  if (!dataId && params.providerId && /^0x[0-9a-f]+:0x[0-9a-f]+$/i.test(params.providerId)) {
+    dataId = params.providerId;
+  }
+
+  if (dataId) {
+    const res = await fetchScrapingdogPlacePhotos({
+      dataId,
+      apiKey: cred.apiKey,
+      baseUrl: cred.baseUrl,
+      resolvedFrom,
+      limit,
+    });
+    return {
+      configured: true,
+      enabled: true,
+      cached: res.cached,
+      photos: res.photos,
+      error: res.error,
+    };
+  }
+
+  if (params.businessName && params.providerId) {
+    const enriched = await enrichPlaceWithGoogleMapsPlaces({
+      providerId: params.providerId,
+      businessName: params.businessName,
+    });
+    return {
+      configured: enriched.configured,
+      enabled: enriched.enabled,
+      cached: enriched.cached,
+      photos: (enriched.enriched?.photos || []).slice(0, limit),
+      error: enriched.error,
+    };
+  }
+
+  return { configured: true, enabled: true, cached: false, photos: [] };
 }
 
 // ============================================================================
@@ -782,6 +1159,8 @@ export async function searchGoogleJobsUnified(params: {
       const requirements = (job.job_highlights || [])
         .flatMap((h) => h.items || [])
         .slice(0, 8);
+      const logoUrl =
+        normalizePhotoCandidate(job.company_logo) || normalizePhotoCandidate(job.thumbnail);
       return {
         id: sanitizeLeadId('gj', job.job_id, idx),
         externalJobId: job.job_id ? String(job.job_id).slice(0, 120) : undefined,
@@ -802,6 +1181,8 @@ export async function searchGoogleJobsUnified(params: {
         postedDate: job.detected_extensions?.posted_at || 'Not specified',
         deadline: 'Not specified',
         sourceProvider: 'Google Jobs',
+        companyLogoUrl: logoUrl,
+        photoUrl: logoUrl,
         originalUrl: (originalLink || '').slice(0, 590) || 'Not available',
         applicationUrl: (applyLink || originalLink || '').slice(0, 590) || 'Not available',
         lastVerifiedAt: now,
@@ -846,6 +1227,7 @@ export async function searchScrapingdogJobs(params: {
     publishedAt: j.postedDate !== 'Not specified' ? j.postedDate : undefined,
     sourceName: j.sourceProvider,
     sourceUrl: j.originalUrl,
+    photoUrl: j.companyLogoUrl || j.photoUrl,
     aiClassification:
       j.employmentType === 'Freelance'
         ? 'Freelance Project'
@@ -962,6 +1344,7 @@ export async function searchLinkedInJobs(params: {
       const title = (item.job_position || 'LinkedIn Job Opportunity').slice(0, 220);
       const desc = (item.job_description || `${title} at ${item.company_name || 'Hiring Organization'}`).slice(0, 3500);
       const link = (item.job_link || '').slice(0, 590);
+      const logoUrl = normalizePhotoCandidate(item.company_logo_url);
       return {
         id: sanitizeLeadId('li_job', item.job_id, idx),
         externalJobId: item.job_id ? String(item.job_id).slice(0, 120) : undefined,
@@ -980,6 +1363,8 @@ export async function searchLinkedInJobs(params: {
         postedDate: item.job_posting_date || 'Not specified',
         deadline: 'Not specified',
         sourceProvider: 'LinkedIn Jobs',
+        companyLogoUrl: logoUrl,
+        photoUrl: logoUrl,
         originalUrl: link || 'Not available',
         applicationUrl: link || 'Not available',
         lastVerifiedAt: now,

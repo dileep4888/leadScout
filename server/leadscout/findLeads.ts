@@ -74,6 +74,8 @@ function mapBusinessLeadToLeadScout(
     website: raw.website,
     googleMapsUrl: raw.sourceUrl,
     mapsUrl: raw.sourceUrl,
+    photoUrl: raw.photoUrl,
+    photos: raw.photos,
     opportunityScore: raw.opportunityScore ?? (raw.website ? 55 : 78),
     scoreBreakdown: [],
     explanation:

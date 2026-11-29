@@ -1,12 +1,12 @@
 {
-  "projectId": "ultra-sound-qq7xb",
-  "appId": "1:817304614441:web:f44c703674678cf1494e38",
-  "apiKey": "AIzaSyDoIHFUuSsWMse-9L3uXoQR3iYeTgyuuL4",
-  "authDomain": "ultra-sound-qq7xb.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-leadscout-f79e9f6f-264a-4713-b57f-eb01a3cc06a2",
-  "storageBucket": "ultra-sound-qq7xb.firebasestorage.app",
-  "messagingSenderId": "817304614441",
+  "projectId": "emergent-platform-sdrm3",
+  "appId": "1:827326814391:web:e9acd677e880d628d71532",
+  "apiKey": "AIzaSyDw6A0GUWPU6fQCNrAwiISqs0zyJIvYg64",
+  "authDomain": "emergent-platform-sdrm3.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-leadscout-2b36d69c-9e1c-4439-8e82-7a1ec9058002",
+  "storageBucket": "emergent-platform-sdrm3.firebasestorage.app",
+  "messagingSenderId": "827326814391",
   "measurementId": "",
-  "oAuthClientId": "817304614441-pi860ps3e79llmg97461uotbhea2f98c.apps.googleusercontent.com",
+  "oAuthClientId": "827326814391-5i7bl0slbjr411ts4pri8d1s1g6n2bcp.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }

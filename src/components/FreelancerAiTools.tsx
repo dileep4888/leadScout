@@ -22,7 +22,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { apiFetch } from '../lib/apiClient';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
-import { safeDocId } from '../lib/url';
+import { safeDocId, safeImageUrl } from '../lib/url';
 import type {
   BusinessLead,
   LeadAnalysis,
@@ -98,7 +98,7 @@ export function BusinessExplorerView({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-[#0B1221] dark:text-white">Business Explorer</h1>
+          <h1 className="text-2xl font-bold text-slate-950 dark:text-white">Business Explorer</h1>
           <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
             Inspect businesses across map and list views using verified OpenStreetMap &amp; Scrapingdog coordinates.
           </p>
@@ -107,7 +107,7 @@ export function BusinessExplorerView({
           <button
             onClick={() => setViewMode('map')}
             className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
-              viewMode === 'map' ? 'bg-white dark:bg-[#0B1221] text-slate-900 dark:text-white' : 'text-slate-500'
+              viewMode === 'map' ? 'bg-white dark:bg-[#070C17] text-slate-900 dark:text-white' : 'text-slate-500'
             }`}
           >
             Map View
@@ -115,7 +115,7 @@ export function BusinessExplorerView({
           <button
             onClick={() => setViewMode('list')}
             className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
-              viewMode === 'list' ? 'bg-white dark:bg-[#0B1221] text-slate-900 dark:text-white' : 'text-slate-500'
+              viewMode === 'list' ? 'bg-white dark:bg-[#070C17] text-slate-900 dark:text-white' : 'text-slate-500'
             }`}
           >
             List View
@@ -123,14 +123,14 @@ export function BusinessExplorerView({
         </div>
       </div>
 
-      <form onSubmit={searchOsmLive} className="grid grid-cols-1 sm:grid-cols-12 gap-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-4">
+      <form onSubmit={searchOsmLive} className="grid grid-cols-1 sm:grid-cols-12 gap-3 rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-4">
         <div className="sm:col-span-5 relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Business name or category (e.g. Cafe, Salon)"
-            className="w-full pl-10 pr-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+            className="w-full pl-10 pr-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
           />
         </div>
         <div className="sm:col-span-4">
@@ -138,7 +138,7 @@ export function BusinessExplorerView({
             value={city}
             onChange={(e) => setCity(e.target.value)}
             placeholder="City (e.g. Jaipur, Udaipur)"
-            className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+            className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
           />
         </div>
         <div className="sm:col-span-3">
@@ -157,15 +157,31 @@ export function BusinessExplorerView({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filtered.map((lead) => (
-            <div key={lead.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5 flex items-center justify-between gap-4">
-              <div className="min-w-0">
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {lead.category} · {lead.source} {lead.isDemo ? '· Sample Demo' : ''}
-                </p>
-                <h3 className="text-base font-bold text-[#0B1221] dark:text-white truncate">{lead.businessName}</h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1 mt-1 truncate">
-                  <MapPin className="w-3.5 h-3.5 shrink-0" /> {lead.address || lead.location}
-                </p>
+            <div key={lead.id} className="rounded-xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3 min-w-0">
+                {(() => {
+                  const img = safeImageUrl(lead.photoUrl);
+                  return img ? (
+                    <img
+                      src={img}
+                      alt={lead.businessName}
+                      loading="lazy"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }}
+                      className="w-12 h-12 rounded-lg object-cover shrink-0 border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800"
+                    />
+                  ) : null;
+                })()}
+                <div className="min-w-0">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {lead.category} · {lead.source} {lead.isDemo ? '· Sample Demo' : ''}
+                  </p>
+                  <h3 className="text-base font-bold text-slate-950 dark:text-white truncate">{lead.businessName}</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1 mt-1 truncate">
+                    <MapPin className="w-3.5 h-3.5 shrink-0" /> {lead.address || lead.location}
+                  </p>
+                </div>
               </div>
               <button
                 onClick={() => onAnalyzeLead(lead)}
@@ -297,7 +313,7 @@ export function AiLeadAnalyzerView({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-[#0B1221] dark:text-white">AI Lead Analyzer</h1>
+        <h1 className="text-2xl font-bold text-slate-950 dark:text-white">AI Lead Analyzer</h1>
         <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
           Analyzes only publicly retrieved facts supplied to Gemini. Opportunity Score is not a business quality rating and does not assume active hiring.
         </p>
@@ -306,8 +322,8 @@ export function AiLeadAnalyzerView({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left: Target selector */}
         <div className="lg:col-span-5 space-y-5">
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-[#0B1221] dark:text-white">Selected Business Lead</h2>
+          <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5 space-y-4">
+            <h2 className="text-sm font-semibold text-slate-950 dark:text-white">Selected Business Lead</h2>
             <div>
               <label className="block text-xs text-slate-500 mb-1">Choose Sample or Active Lead</label>
               <select
@@ -316,7 +332,7 @@ export function AiLeadAnalyzerView({
                   const found = DEMO_BUSINESS_LEADS.find((d) => d.id === e.target.value);
                   if (found) setSelectedLead(found);
                 }}
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
               >
                 {!DEMO_BUSINESS_LEADS.some((d) => d.id === selectedLead.id) && (
                   <option value={selectedLead.id}>{selectedLead.businessName} (Selected)</option>
@@ -333,14 +349,30 @@ export function AiLeadAnalyzerView({
               <input
                 value={service}
                 onChange={(e) => setService(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
               />
             </div>
-            <div className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-[#0B1221] p-3.5 rounded-xl space-y-1">
-              <p><strong>Category:</strong> {selectedLead.category}</p>
-              <p><strong>Location:</strong> {selectedLead.address || selectedLead.location}</p>
-              <p><strong>Website:</strong> {selectedLead.website || 'Not listed'}</p>
-              <p><strong>Source:</strong> {selectedLead.source}</p>
+            <div className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-[#070C17] p-3.5 rounded-xl flex items-start gap-3">
+              {(() => {
+                const img = safeImageUrl(selectedLead.photoUrl);
+                return img ? (
+                  <img
+                    src={img}
+                    alt={selectedLead.businessName}
+                    loading="lazy"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                    }}
+                    className="w-14 h-14 rounded-xl object-cover shrink-0 border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800"
+                  />
+                ) : null;
+              })()}
+              <div className="space-y-1 min-w-0">
+                <p><strong>Category:</strong> {selectedLead.category}</p>
+                <p><strong>Location:</strong> {selectedLead.address || selectedLead.location}</p>
+                <p><strong>Website:</strong> {selectedLead.website || 'Not listed'}</p>
+                <p><strong>Source:</strong> {selectedLead.source}</p>
+              </div>
             </div>
             <button
               onClick={() => runAnalysis(selectedLead)}
@@ -352,34 +384,34 @@ export function AiLeadAnalyzerView({
             </button>
           </div>
 
-          <form onSubmit={handleAnalyzeCustom} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5 space-y-3">
-            <h2 className="text-sm font-semibold text-[#0B1221] dark:text-white">Or Analyze Any Business Manually</h2>
+          <form onSubmit={handleAnalyzeCustom} className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5 space-y-3">
+            <h2 className="text-sm font-semibold text-slate-950 dark:text-white">Or Analyze Any Business Manually</h2>
             <input
               required
               value={customBusinessName}
               onChange={(e) => setCustomBusinessName(e.target.value)}
               placeholder="Business name *"
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
             />
             <div className="grid grid-cols-2 gap-2">
               <input
                 value={customCategory}
                 onChange={(e) => setCustomCategory(e.target.value)}
                 placeholder="Category"
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
               />
               <input
                 value={customLocation}
                 onChange={(e) => setCustomLocation(e.target.value)}
                 placeholder="City"
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
               />
             </div>
             <input
               value={customWebsite}
               onChange={(e) => setCustomWebsite(e.target.value)}
               placeholder="Public website URL (optional)"
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
             />
             <button
               type="submit"
@@ -394,7 +426,7 @@ export function AiLeadAnalyzerView({
         {/* Right: Analysis Output */}
         <div className="lg:col-span-7">
           {!analysis ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2E] p-12 text-center h-full flex flex-col items-center justify-center">
+            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#10182B] p-12 text-center h-full flex flex-col items-center justify-center">
               <Sparkles className="w-8 h-8 text-blue-600 dark:text-blue-400" />
               <h3 className="mt-3 text-base font-semibold text-slate-900 dark:text-white">
                 Ready for Public Presence Analysis
@@ -404,13 +436,13 @@ export function AiLeadAnalyzerView({
               </p>
             </div>
           ) : (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-6 space-y-6">
+            <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-6 space-y-6">
               <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
                 <div>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     AI Analysis Report · Advisory Insight (Not Active Hiring Proof)
                   </p>
-                  <h2 className="text-xl font-bold text-[#0B1221] dark:text-white mt-0.5">
+                  <h2 className="text-xl font-bold text-slate-950 dark:text-white mt-0.5">
                     {analysis.businessName}
                   </h2>
                 </div>
@@ -437,7 +469,7 @@ export function AiLeadAnalyzerView({
                   </h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {analysis.scoreBreakdown.map((item) => (
-                      <div key={item.factor} className="p-3 rounded-xl bg-slate-50 dark:bg-[#0B1221] border border-slate-100 dark:border-slate-800">
+                      <div key={item.factor} className="p-3 rounded-xl bg-slate-50 dark:bg-[#070C17] border border-slate-100 dark:border-slate-800">
                         <div className="flex items-center justify-between text-xs font-semibold">
                           <span>{item.factor}</span>
                           <span className="font-mono tabular-nums text-blue-600 dark:text-blue-400">
@@ -623,30 +655,30 @@ export function AiPitchGeneratorView({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-[#0B1221] dark:text-white">AI Pitch Generator</h1>
+        <h1 className="text-2xl font-bold text-slate-950 dark:text-white">AI Pitch Generator</h1>
         <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
           Drafts tailored messages for manual review and sending. ClientHunt AI never sends unsolicited mass outreach automatically.
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <form onSubmit={generate} className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5 space-y-4">
+        <form onSubmit={generate} className="lg:col-span-5 rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5 space-y-4">
           <div>
             <label className="block text-xs font-medium mb-1">Business or Opportunity Name *</label>
-            <input required value={targetName} onChange={(e) => setTargetName(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm" />
+            <input required value={targetName} onChange={(e) => setTargetName(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm" />
           </div>
           <div>
             <label className="block text-xs font-medium mb-1">Verified Observation / Context *</label>
-            <textarea required rows={3} value={targetContext} onChange={(e) => setTargetContext(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm" />
+            <textarea required rows={3} value={targetContext} onChange={(e) => setTargetContext(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm" />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium mb-1">Your Service *</label>
-              <input required value={service} onChange={(e) => setService(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm" />
+              <input required value={service} onChange={(e) => setService(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm" />
             </div>
             <div>
               <label className="block text-xs font-medium mb-1">Channel</label>
-              <select value={channel} onChange={(e) => setChannel(e.target.value as PitchChannel)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm">
+              <select value={channel} onChange={(e) => setChannel(e.target.value as PitchChannel)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm">
                 <option value="Email">Email</option>
                 <option value="Instagram DM">Instagram DM</option>
                 <option value="LinkedIn">LinkedIn</option>
@@ -657,7 +689,7 @@ export function AiPitchGeneratorView({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium mb-1">Tone</label>
-              <select value={tone} onChange={(e) => setTone(e.target.value as PitchTone)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm">
+              <select value={tone} onChange={(e) => setTone(e.target.value as PitchTone)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm">
                 <option value="Professional">Professional</option>
                 <option value="Friendly">Friendly</option>
                 <option value="Short and Direct">Short and Direct</option>
@@ -667,12 +699,12 @@ export function AiPitchGeneratorView({
             </div>
             <div>
               <label className="block text-xs font-medium mb-1">Portfolio URL</label>
-              <input value={portfolioLink} onChange={(e) => setPortfolioLink(e.target.value)} placeholder="https://" className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm" />
+              <input value={portfolioLink} onChange={(e) => setPortfolioLink(e.target.value)} placeholder="https://" className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm" />
             </div>
           </div>
           <div>
             <label className="block text-xs font-medium mb-1">Relevant Skills</label>
-            <input value={skills} onChange={(e) => setSkills(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm" />
+            <input value={skills} onChange={(e) => setSkills(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm" />
           </div>
           <button
             type="submit"
@@ -685,9 +717,9 @@ export function AiPitchGeneratorView({
         </form>
 
         <div className="lg:col-span-7 space-y-5">
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5 space-y-4">
+          <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-[#0B1221] dark:text-white">Editable Outreach Draft ({channel})</h2>
+              <h2 className="text-sm font-semibold text-slate-950 dark:text-white">Editable Outreach Draft ({channel})</h2>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -724,7 +756,7 @@ export function AiPitchGeneratorView({
                   value={subject}
                   onChange={(e) => setSubject(e.target.value)}
                   placeholder="Subject line will appear here..."
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
                 />
               </div>
             )}
@@ -736,14 +768,14 @@ export function AiPitchGeneratorView({
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
                 placeholder="Click Generate Pitch to create an evidence-backed personalized message..."
-                className="w-full px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm leading-relaxed"
+                className="w-full px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm leading-relaxed"
               />
             </div>
           </div>
 
           {savedDrafts.length > 0 && (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5">
-              <h3 className="text-sm font-semibold text-[#0B1221] dark:text-white mb-3">
+            <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5">
+              <h3 className="text-sm font-semibold text-slate-950 dark:text-white mb-3">
                 Saved Pitch Drafts ({savedDrafts.length})
               </h3>
               <div className="space-y-2.5 max-h-60 overflow-y-auto">

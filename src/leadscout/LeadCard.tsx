@@ -15,7 +15,7 @@ import {
   Star,
   X,
 } from 'lucide-react';
-import { safeHttpUrl } from '../lib/url';
+import { safeHttpUrl, safeImageUrl } from '../lib/url';
 import type {
   LeadMessageTone,
   LeadScoutLead,
@@ -76,7 +76,7 @@ function getStatusBadgeStyle(status: LeadTrackerStatus): string {
     case 'Contacted':
       return 'border-blue-300 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300';
     default:
-      return 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-slate-700 dark:text-slate-200';
+      return 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-slate-700 dark:text-slate-200';
   }
 }
 
@@ -112,23 +112,39 @@ export function LeadCard({
         : null;
 
   return (
-    <article className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-4 sm:p-5 shadow-sm space-y-3">
+    <article className="rounded-xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-4 sm:p-5 shadow-sm space-y-3">
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-        <div className="space-y-1 min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-base font-bold text-slate-950 dark:text-white break-words">
-              {lead.name}
-            </h3>
-            {lead.isDemo && (
-              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
-                Demo
-              </span>
-            )}
+        <div className="flex items-start gap-3 min-w-0">
+          {(() => {
+            const primaryPhoto = safeImageUrl(lead.photoUrl || lead.websiteCheck?.imageUrl);
+            return primaryPhoto ? (
+              <img
+                src={primaryPhoto}
+                alt={lead.name}
+                loading="lazy"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+                className="w-14 h-14 rounded-xl object-cover shrink-0 border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800"
+              />
+            ) : null;
+          })()}
+          <div className="space-y-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-base font-bold text-slate-950 dark:text-white break-words">
+                {lead.name}
+              </h3>
+              {lead.isDemo && (
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
+                  Demo
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 flex items-start gap-1.5 break-words">
+              <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              <span>{lead.address || `${lead.locality ? `${lead.locality}, ` : ''}${lead.city}`}</span>
+            </p>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 flex items-start gap-1.5 break-words">
-            <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-            <span>{lead.address || `${lead.locality ? `${lead.locality}, ` : ''}${lead.city}`}</span>
-          </p>
         </div>
 
         <div className="flex flex-wrap sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0">
@@ -180,7 +196,7 @@ export function LeadCard({
               {lead.confidence} confidence
             </span>
             {typeof lead.rating === 'number' && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#0B1221]">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#070C17]">
                 <Star className="w-3.5 h-3.5 text-amber-500" />
                 {lead.rating} ({lead.reviews ?? 0})
               </span>
@@ -201,6 +217,34 @@ export function LeadCard({
           {lead.explanation}
         </p>
       )}
+
+      {(() => {
+        const gallery = Array.from(
+          new Set(
+            [lead.photoUrl, ...(lead.photos || []), lead.websiteCheck?.imageUrl]
+              .map((u) => safeImageUrl(u))
+              .filter((u): u is string => Boolean(u))
+          )
+        ).slice(0, 10);
+        if (gallery.length <= 1) return null;
+        return (
+          <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 pt-1">
+            {gallery.map((src, idx) => (
+              <img
+                key={`${lead.id}-gal-${idx}`}
+                src={src}
+                alt={`${lead.name} photo ${idx + 1}`}
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+                className="w-full h-14 rounded-lg object-cover border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800"
+              />
+            ))}
+          </div>
+        );
+      })()}
 
       <div className="flex flex-wrap items-center gap-2 text-xs">
         {(() => {
@@ -224,7 +268,7 @@ export function LeadCard({
 
         {lead.phoneNormalized && (
           <>
-            <span className="min-h-[40px] max-w-full inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-[#0B1221] font-mono break-all">
+            <span className="min-h-[40px] max-w-full inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-[#070C17] font-mono break-all">
               <Phone className="w-3.5 h-3.5 shrink-0" />
               <span>{lead.phoneNormalized}</span>
               <span className="text-[11px] text-slate-500 shrink-0">
@@ -318,7 +362,7 @@ export function LeadCard({
                 ) : null;
               })()}
               {typeof lead.websiteCheck.approxResponseTimeMs === 'number' && (
-                <span className="px-2 py-1 rounded-md bg-slate-100 dark:bg-[#0B1221] text-slate-600 dark:text-slate-300 font-mono">
+                <span className="px-2 py-1 rounded-md bg-slate-100 dark:bg-[#070C17] text-slate-600 dark:text-slate-300 font-mono">
                   approx. {lead.websiteCheck.approxResponseTimeMs}ms
                 </span>
               )}
@@ -368,7 +412,7 @@ export function LeadCard({
       {messageOpen && (
         <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex p-1 rounded-lg bg-slate-100 dark:bg-[#0B1221]">
+            <div className="inline-flex p-1 rounded-lg bg-slate-100/90 dark:bg-[#070C17] border border-slate-200/70 dark:border-slate-800">
               {(['hinglish', 'english'] as const).map((lang) => (
                 <button
                   key={lang}
@@ -376,7 +420,7 @@ export function LeadCard({
                   onClick={() => onLangChange(lang)}
                   className={`min-h-[40px] px-3 py-1 rounded-md text-xs font-medium capitalize cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
                     activeLang === lang
-                      ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs'
+                      ? 'bg-white dark:bg-[#10182B] text-slate-950 dark:text-white shadow-xs'
                       : 'text-slate-600 dark:text-slate-400'
                   }`}
                 >
@@ -393,7 +437,7 @@ export function LeadCard({
                 id={`tone-${lead.id}`}
                 value={activeTone}
                 onChange={(e) => onToneChange(e.target.value as LeadMessageTone)}
-                className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               >
                 <option value="short">Tone: Short</option>
                 <option value="friendly">Tone: Friendly</option>
@@ -420,7 +464,7 @@ export function LeadCard({
             placeholder={
               drafting ? 'Drafting outreach message...' : 'Edit your message before sending...'
             }
-            className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1221] p-3 text-sm text-slate-900 dark:text-slate-100 leading-relaxed focus:outline-none focus:ring-2 focus:ring-blue-600"
+            className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#070C17] p-3 text-sm text-slate-900 dark:text-slate-100 leading-relaxed focus:outline-none focus:ring-2 focus:ring-blue-600"
           />
 
           <div className="flex flex-wrap items-center justify-between gap-2">

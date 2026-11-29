@@ -38,6 +38,7 @@ export interface WebsiteCheckResult {
   instagramUrl?: string;
   approxResponseTimeMs?: number;
   title?: string;
+  imageUrl?: string;
   error?: string;
 }
 
@@ -76,6 +77,8 @@ export interface LeadScoutLead {
   website?: string;
   googleMapsUrl?: string;
   mapsUrl?: string;
+  photoUrl?: string;
+  photos?: string[];
   websiteCheck?: WebsiteCheckResult;
   presetCheck?: WebsiteCheck;
   opportunityScore: number;
@@ -133,6 +136,7 @@ export interface WebsiteCheck {
   };
   loadTimeMs?: number;
   title?: string;
+  imageUrl?: string;
   error?: string;
 }
 
@@ -163,6 +167,8 @@ export interface ScoredLead {
   whatsappNumber?: string;
   website?: string;
   mapsUrl?: string;
+  photoUrl?: string;
+  photos?: string[];
   rating?: number;
   reviews?: number;
   check: WebsiteCheck;

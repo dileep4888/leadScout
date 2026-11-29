@@ -2,7 +2,12 @@ import express from 'express';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import { createServer as createViteServer } from 'vite';
-import { createRateLimiter, requireAdmin, requireAuth } from './server/auth.ts';
+import {
+  type AuthenticatedRequest,
+  createRateLimiter,
+  requireAdmin,
+  requireAuth,
+} from './server/auth.ts';
 import {
   analyzeBusinessWithGemini,
   classifyHiringPosts,
@@ -18,6 +23,7 @@ import {
 import { registerLeadScoutRoutes } from './server/leadscout/routes.ts';
 import {
   enrichPlaceWithGoogleMapsPlaces,
+  fetchGooglePlacePhotosOnDemand,
   searchGoogleJobsUnified,
   searchLinkedInJobs,
   searchScrapingdogGoogle,
@@ -37,6 +43,7 @@ import {
   verifyDomainWithHunter,
 } from './server/providers/secondary.ts';
 import {
+  canConsumeQuota,
   deduplicateBusinessLeads,
   deduplicateJobListings,
   deduplicateOpportunities,
@@ -44,10 +51,13 @@ import {
   getAllProviderHealth,
   getApiBudgetConfig,
   getCachedResult,
+  getEffectiveProviderKey,
   getFailedRequestLogs,
   isProviderConfigured,
   isProviderEnabled,
   isSafePublicUrl,
+  parseCredentialFormat,
+  recordProviderUsage,
   sanitizeLeadId,
   setApiBudgetCap,
   setCachedResult,
@@ -226,6 +236,271 @@ async function startServer() {
     }
   });
 
+  // Streaming Multi-Page / Multi-Query Business Discovery (NDJSON)
+  app.post('/api/discovery/businesses/stream', requireAuth, discoveryLimiter, async (req, res) => {
+    let clientClosed = false;
+    const streamAbort = new AbortController();
+    req.on('close', () => {
+      clientClosed = true;
+      streamAbort.abort();
+    });
+
+    res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    const sendEvent = (data: Record<string, unknown>) => {
+      if (clientClosed || res.writableEnded) return;
+      res.write(`${JSON.stringify(data)}\n`);
+    };
+
+    try {
+      const {
+        query = '',
+        country = 'India',
+        state = 'Rajasthan',
+        city = 'Jaipur',
+        area = '',
+        locality = '',
+        category = 'Restaurants',
+        service = 'Social Media Management',
+        includeOsm = true,
+        includeFoursquare = true,
+        targetLimit: rawTargetLimit = 25,
+        multiQueryExpansion = false,
+      } = req.body || {};
+
+      const cleanCountry = String(country).trim().slice(0, 60) || 'India';
+      const cleanState = String(state).trim().slice(0, 60);
+      const cleanCity = String(city).trim().slice(0, 80) || 'Jaipur';
+      const cleanCategory = String(category).trim().slice(0, 80) || 'Businesses';
+      const cleanService = String(service).trim().slice(0, 100);
+      const cleanLocality = String(locality || area).trim().slice(0, 80);
+      const searchQuery = String(query).trim().slice(0, 120) || cleanCategory;
+      const targetLimit = Math.min(200, Math.max(10, Number(rawTargetLimit) || 25));
+
+      const queryPlans: Array<{ query: string; locality?: string }> = [
+        { query: searchQuery, locality: cleanLocality || undefined },
+      ];
+
+      if (multiQueryExpansion || targetLimit > 25) {
+        const extraVariants: Array<{ query: string; locality?: string }> = [];
+        if (!cleanLocality && cleanCity.toLowerCase() === 'jaipur') {
+          for (const loc of ['C-Scheme', 'Malviya Nagar', 'Vaishali Nagar', 'Mansarovar', 'MI Road']) {
+            extraVariants.push({ query: searchQuery, locality: loc });
+          }
+        } else {
+          if (cleanLocality) {
+            extraVariants.push({ query: searchQuery, locality: undefined });
+          }
+          extraVariants.push({ query: `best ${searchQuery}`, locality: cleanLocality || undefined });
+          extraVariants.push({ query: `popular ${searchQuery}`, locality: cleanLocality || undefined });
+          extraVariants.push({ query: `${searchQuery} center`, locality: undefined });
+        }
+        const maxPlans = multiQueryExpansion ? 5 : Math.min(4, Math.ceil(targetLimit / 20));
+        for (const v of extraVariants) {
+          if (queryPlans.length >= maxPlans) break;
+          const dup = queryPlans.some(
+            (p) => p.query.toLowerCase() === v.query.toLowerCase() && (p.locality || '') === (v.locality || '')
+          );
+          if (!dup) queryPlans.push(v);
+        }
+      }
+
+      const providerMap = new Map<
+        string,
+        { provider: string; configured: boolean; enabled: boolean; optional?: boolean; error?: string }
+      >();
+      const rawLeads: BusinessLead[] = [];
+      const sourcesSet = new Set<string>();
+      const stats = {
+        queriesDone: 0,
+        queriesTotal: queryPlans.length,
+        pagesFetched: 0,
+        requestsSent: 0,
+        failedRequests: 0,
+        rawFetched: 0,
+        uniqueCollected: 0,
+        duplicatesRemoved: 0,
+        estCredits: 0,
+        sourcesUsed: [] as string[],
+      };
+
+      const emitProgress = (message: string) => {
+        const deduped = deduplicateBusinessLeads(rawLeads);
+        const sliced = deduped.results.slice(0, targetLimit);
+        stats.uniqueCollected = sliced.length;
+        stats.duplicatesRemoved = deduped.duplicatesRemoved;
+        stats.sourcesUsed = Array.from(sourcesSet);
+        sendEvent({
+          type: 'progress',
+          message,
+          leads: sliced,
+          duplicatesRemoved: deduped.duplicatesRemoved,
+          flaggedCount: deduped.flaggedCount,
+          providers: Array.from(providerMap.values()),
+          stats: { ...stats },
+        });
+        return sliced.length;
+      };
+
+      sendEvent({
+        type: 'progress',
+        message: `Starting discovery for "${searchQuery}" in ${cleanLocality ? `${cleanLocality}, ` : ''}${cleanCity}...`,
+        leads: [],
+        duplicatesRemoved: 0,
+        flaggedCount: 0,
+        providers: [],
+        stats: { ...stats },
+      });
+
+      for (let qIdx = 0; qIdx < queryPlans.length; qIdx++) {
+        if (clientClosed) break;
+        const plan = queryPlans[qIdx];
+        const planLocation = plan.locality ? `${plan.locality}, ${cleanCity}` : cleanCity;
+        let nextPageToken: string | undefined;
+        let pageNum = 0;
+
+        while (pageNum < 3 && !clientClosed) {
+          const offset = pageNum * 20;
+          stats.requestsSent += 1;
+          sendEvent({
+            type: 'progress',
+            message: `Maps "${plan.query}"${plan.locality ? ` (${plan.locality})` : ''} offset ${offset}: requesting...`,
+            stats: { ...stats },
+          });
+
+          const mapsResult = await searchScrapingdogMaps({
+            query: plan.query,
+            country: cleanCountry,
+            state: cleanState,
+            city: cleanCity,
+            locality: plan.locality,
+            category: cleanCategory,
+            service: cleanService,
+            pageToken: nextPageToken,
+            page: pageNum > 0 ? pageNum + 1 : undefined,
+            signal: streamAbort.signal,
+          });
+
+          providerMap.set('Google Maps Search', {
+            provider: 'Google Maps Search',
+            configured: mapsResult.configured,
+            enabled: mapsResult.enabled,
+            error: mapsResult.error,
+          });
+
+          stats.pagesFetched += 1;
+          stats.estCredits += mapsResult.creditsUsed ?? 0;
+          if (mapsResult.error && mapsResult.leads.length === 0) {
+            stats.failedRequests += 1;
+          } else if (mapsResult.leads.length > 0) {
+            sourcesSet.add('Google Maps Search');
+          }
+          stats.rawFetched += mapsResult.leads.length;
+          rawLeads.push(...mapsResult.leads);
+
+          const uniqueNow = emitProgress(
+            `Maps "${plan.query}"${plan.locality ? ` (${plan.locality})` : ''} offset ${offset}: +${mapsResult.leads.length} leads`
+          );
+
+          nextPageToken = mapsResult.nextPageToken;
+          pageNum += 1;
+
+          if (uniqueNow >= targetLimit) break;
+          if (!nextPageToken) break;
+          await new Promise((r) => setTimeout(r, 1500));
+        }
+
+        if (clientClosed) break;
+
+        if (includeOsm && qIdx < 2) {
+          stats.requestsSent += 1;
+          const osmRes = await searchOpenStreetMapBusinesses({
+            query: plan.query,
+            city: planLocation,
+            state: cleanState,
+            country: cleanCountry,
+            category: cleanCategory,
+            service: cleanService,
+          });
+          providerMap.set('OpenStreetMap', {
+            provider: 'OpenStreetMap',
+            configured: osmRes.configured,
+            enabled: osmRes.enabled,
+            error: osmRes.error,
+          });
+          stats.pagesFetched += 1;
+          if (osmRes.error && osmRes.leads.length === 0) {
+            stats.failedRequests += 1;
+          } else if (osmRes.leads.length > 0) {
+            sourcesSet.add('OpenStreetMap');
+          }
+          stats.rawFetched += osmRes.leads.length;
+          rawLeads.push(...osmRes.leads);
+          emitProgress(`OpenStreetMap "${planLocation}": +${osmRes.leads.length} leads`);
+        }
+
+        if (includeFoursquare && isProviderConfigured('foursquare') && qIdx === 0 && !clientClosed) {
+          stats.requestsSent += 1;
+          const fsqRes = await searchFoursquarePlaces({
+            query: plan.query,
+            city: planLocation,
+            country: cleanCountry,
+            category: cleanCategory,
+            service: cleanService,
+          });
+          providerMap.set('Foursquare', {
+            provider: 'Foursquare',
+            configured: fsqRes.configured,
+            enabled: fsqRes.enabled,
+            optional: true,
+            error: fsqRes.error,
+          });
+          stats.pagesFetched += 1;
+          if (fsqRes.error && fsqRes.leads.length === 0) {
+            stats.failedRequests += 1;
+          } else if (fsqRes.leads.length > 0) {
+            sourcesSet.add('Foursquare Places');
+          }
+          stats.rawFetched += fsqRes.leads.length;
+          rawLeads.push(...fsqRes.leads);
+          emitProgress(`Foursquare "${planLocation}": +${fsqRes.leads.length} leads`);
+        }
+
+        stats.queriesDone = qIdx + 1;
+        const uniqueAfterQuery = emitProgress(
+          `Completed query ${stats.queriesDone}/${stats.queriesTotal}`
+        );
+        if (uniqueAfterQuery >= targetLimit) break;
+      }
+
+      if (!clientClosed) {
+        const finalDeduped = deduplicateBusinessLeads(rawLeads);
+        const finalLeads = finalDeduped.results.slice(0, targetLimit);
+        stats.uniqueCollected = finalLeads.length;
+        stats.duplicatesRemoved = finalDeduped.duplicatesRemoved;
+        stats.sourcesUsed = Array.from(sourcesSet);
+        sendEvent({
+          type: 'done',
+          leads: finalLeads,
+          duplicatesRemoved: finalDeduped.duplicatesRemoved,
+          flaggedCount: finalDeduped.flaggedCount,
+          providers: Array.from(providerMap.values()),
+          stats: { ...stats },
+        });
+      }
+      if (!res.writableEnded) res.end();
+    } catch (err) {
+      sendEvent({
+        type: 'error',
+        error: err instanceof Error ? err.message : 'Streaming business discovery failed.',
+      });
+      if (!res.writableEnded) res.end();
+    }
+  });
+
   // Selective Places enrichment (conserves API credits by running on user-selected leads only)
   app.post('/api/discovery/places-enrich', requireAuth, discoveryLimiter, async (req, res) => {
     try {
@@ -247,6 +522,115 @@ async function startServer() {
       res.status(500).json({
         error: err instanceof Error ? err.message : 'Places enrichment failed.',
       });
+    }
+  });
+
+  // On-demand Google listing photos (up to 10 photos per place)
+  app.post('/api/discovery/place-photos', requireAuth, discoveryLimiter, async (req, res) => {
+    try {
+      const { providerId, dataId, businessName } = req.body || {};
+      if (!providerId && !dataId) {
+        res.status(400).json({ error: 'providerId or dataId is required.' });
+        return;
+      }
+      const result = await fetchGooglePlacePhotosOnDemand({
+        providerId: providerId ? String(providerId).slice(0, 140) : undefined,
+        dataId: dataId ? String(dataId).slice(0, 160) : undefined,
+        businessName: businessName ? String(businessName).slice(0, 180) : undefined,
+        limit: 10,
+      });
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Google place photos lookup failed.',
+      });
+    }
+  });
+
+  // Safe Google Places Photo proxy (keeps API key strictly server-side)
+  const PLACE_PHOTO_NAME_RE = /^places\/[A-Za-z0-9_-]{3,160}\/photos\/[A-Za-z0-9_-]{3,240}$/;
+  const photoProxyLimiter = createRateLimiter('place-photo', 600, 60 * 1000);
+  app.get('/api/discovery/place-photo', photoProxyLimiter, async (req, res) => {
+    try {
+      const name = String(req.query?.name || '').trim();
+      if (!PLACE_PHOTO_NAME_RE.test(name)) {
+        res.status(400).json({ error: 'Invalid place photo identifier.' });
+        return;
+      }
+      const rawWidth = Number(req.query?.maxWidthPx || 800);
+      const maxWidthPx = Number.isFinite(rawWidth)
+        ? Math.min(1200, Math.max(100, Math.floor(rawWidth)))
+        : 800;
+
+      const cacheKey = `place_photo:${name}:${maxWidthPx}`;
+      const cached = getCachedResult<{ photoUri: string }>(cacheKey);
+      if (cached?.photoUri) {
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+        res.redirect(302, cached.photoUri);
+        return;
+      }
+
+      if (!isProviderEnabled('google_maps_places') && !isProviderEnabled('google_maps_search')) {
+        res.status(503).json({ error: 'Google Places photo provider is disabled.' });
+        return;
+      }
+
+      const { key: rawKey, resolvedFrom } = getEffectiveProviderKey('google_maps_places', [
+        'google_maps_search',
+        'scrapingdog',
+      ]);
+      const cred = rawKey ? parseCredentialFormat(rawKey) : null;
+      if (!cred || cred.mode !== 'google_official' || !cred.apiKey) {
+        res.status(404).json({ error: 'Google Places photo provider is not configured.' });
+        return;
+      }
+      if (!canConsumeQuota(resolvedFrom)) {
+        res.status(429).json({ error: 'Daily quota cap reached for place photos.' });
+        return;
+      }
+
+      const mediaRes = await fetch(
+        `https://places.googleapis.com/v1/${name}/media?maxWidthPx=${maxWidthPx}&skipHttpRedirect=true`,
+        {
+          headers: {
+            'X-Goog-Api-Key': cred.apiKey,
+          },
+          signal: AbortSignal.timeout(10000),
+        }
+      );
+
+      if (!mediaRes.ok) {
+        recordProviderUsage(resolvedFrom, false, 0, `Places photo HTTP ${mediaRes.status}`, {
+          endpoint: 'places/media',
+        });
+        res.status(mediaRes.status === 404 ? 404 : 502).json({ error: 'Could not load place photo.' });
+        return;
+      }
+
+      const payload = (await mediaRes.json()) as { photoUri?: string };
+      const photoUri = typeof payload.photoUri === 'string' ? payload.photoUri.trim() : '';
+      let allowedHost = false;
+      if (photoUri && isSafePublicUrl(photoUri)) {
+        const host = new URL(photoUri).hostname.toLowerCase();
+        allowedHost =
+          host === 'maps.googleapis.com' ||
+          host.endsWith('.googleusercontent.com') ||
+          host === 'googleusercontent.com' ||
+          host.endsWith('.ggpht.com') ||
+          host.endsWith('.gstatic.com');
+      }
+
+      if (!allowedHost) {
+        res.status(502).json({ error: 'Unexpected photo host returned by upstream provider.' });
+        return;
+      }
+
+      recordProviderUsage(resolvedFrom, true, 1, undefined, { endpoint: 'places/media' });
+      setCachedResult(cacheKey, { photoUri }, 24 * 60 * 60 * 1000);
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.redirect(302, photoUri);
+    } catch {
+      res.status(500).json({ error: 'Place photo lookup failed.' });
     }
   });
 
@@ -301,9 +685,21 @@ async function startServer() {
         error?: string;
       }> = [];
       let opportunities: HiringOpportunity[] = [];
-      const rawPostsForAi: Array<{ title: string; snippet: string; link: string; sourceName: string }> = [];
+      const rawPostsForAi: Array<{
+        title: string;
+        snippet: string;
+        link: string;
+        sourceName: string;
+        photoUrl?: string;
+      }> = [];
       const seenRawUrls = new Set<string>();
-      const pushRawPost = (post: { title: string; snippet: string; link: string; sourceName: string }) => {
+      const pushRawPost = (post: {
+        title: string;
+        snippet: string;
+        link: string;
+        sourceName: string;
+        photoUrl?: string;
+      }) => {
         const normLink = post.link.trim().toLowerCase();
         if (!post.title || !normLink || seenRawUrls.has(normLink)) return;
         seenRawUrls.add(normLink);
@@ -359,6 +755,7 @@ async function startServer() {
         publishedAt: j.postedDate !== 'Not specified' ? j.postedDate : undefined,
         sourceName: j.sourceProvider,
         sourceUrl: j.originalUrl,
+        photoUrl: j.companyLogoUrl || j.photoUrl,
         aiClassification:
           j.employmentType === 'Freelance'
             ? 'Freelance Project'
@@ -386,6 +783,7 @@ async function startServer() {
           snippet: `${job.companyName ? `Company: ${job.companyName}. ` : ''}${job.location ? `Location: ${job.location}. ` : ''}${job.budget ? `Budget: ${job.budget}. ` : ''}${job.originalText}`,
           link: job.sourceUrl,
           sourceName: job.sourceName,
+          photoUrl: job.photoUrl,
         });
       }
 
@@ -401,6 +799,7 @@ async function startServer() {
           snippet: `${job.companyName ? `Company: ${job.companyName}. ` : ''}${job.location ? `Location: ${job.location}. ` : ''}${job.budget ? `Budget: ${job.budget}. ` : ''}${job.originalText}`,
           link: job.sourceUrl,
           sourceName: job.sourceName,
+          photoUrl: job.photoUrl,
         });
       }
 
@@ -473,6 +872,7 @@ async function startServer() {
             workMode,
             sourceName: raw.sourceName,
             sourceUrl: raw.link,
+            ...(raw.photoUrl ? { photoUrl: raw.photoUrl } : {}),
             aiClassification,
             confidenceScore: 55,
             isDemo: false,
@@ -500,6 +900,7 @@ async function startServer() {
               deadline: c?.deadline || undefined,
               sourceName: raw.sourceName,
               sourceUrl: raw.link,
+              ...(raw.photoUrl ? { photoUrl: raw.photoUrl } : {}),
               aiClassification: c?.aiClassification || 'Freelance Project',
               confidenceScore: Math.min(100, Math.max(0, Number(c?.confidenceScore) || 70)),
               isDemo: false,
@@ -853,6 +1254,7 @@ async function startServer() {
         website: l.website,
         source: l.source,
         sourceUrl: l.sourceUrl,
+        ...(l.photoUrl ? { photoUrl: l.photoUrl } : {}),
         rating: l.rating,
       }));
       res.json({
@@ -986,6 +1388,14 @@ async function startServer() {
   // =========================================================================
   // 6. ADMIN PROVIDER MANAGEMENT, BUDGET CONTROLS & FAILED LOGS
   // =========================================================================
+  app.get('/api/admin/session', requireAuth, requireAdmin, (req: AuthenticatedRequest, res) => {
+    res.json({
+      authorized: true,
+      email: req.user?.email || null,
+      uid: req.user?.uid || null,
+    });
+  });
+
   app.get('/api/admin/providers', requireAuth, requireAdmin, (_req, res) => {
     res.json({
       providers: getAllProviderHealth(),

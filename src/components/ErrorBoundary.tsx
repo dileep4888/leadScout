@@ -28,8 +28,8 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#0B1221] p-6">
-          <div className="max-w-lg w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-8">
+        <div className="min-h-screen flex items-center justify-center bg-[#F6F8FB] dark:bg-[#070B14] p-6">
+          <div className="max-w-lg w-full rounded-2xl border border-slate-200/90 dark:border-slate-800/90 bg-white dark:bg-[#10182B] p-8 shadow-sm">
             <div className="w-11 h-11 rounded-xl bg-rose-50 dark:bg-rose-950/60 flex items-center justify-center text-rose-600 dark:text-rose-400 mb-4">
               <AlertTriangle className="w-5 h-5" />
             </div>

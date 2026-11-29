@@ -8,7 +8,11 @@ export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 
-export const BOOTSTRAPPED_ADMIN_EMAIL = 'dileepbairwa844@gmail.com';
+export const BOOTSTRAPPED_ADMIN_EMAIL = 'dileepbairwa48@gmail.com';
+export const BOOTSTRAPPED_ADMIN_EMAILS = new Set([
+  'dileepbairwa844@gmail.com',
+  'dileepbairwa48@gmail.com',
+]);
 
 export enum OperationType {
   CREATE = 'create',

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { BusinessLead } from '../types/domain';
+import { escapeHtml, safeImageUrl } from '../lib/url';
 
 interface LeafletMapProps {
   leads: BusinessLead[];
@@ -30,7 +31,7 @@ export function LeafletMap({ leads, onSelectLead, heightClass = 'h-[420px]' }: L
   const mappableSignature = useMemo(
     () =>
       mappable
-        .map((l) => `${l.id}:${l.latitude}:${l.longitude}:${l.opportunityScore}:${l.isDemo ? 1 : 0}`)
+        .map((l) => `${l.id}:${l.latitude}:${l.longitude}:${l.opportunityScore}:${l.isDemo ? 1 : 0}:${l.photoUrl || ''}`)
         .join('|'),
     [mappable]
   );
@@ -83,9 +84,10 @@ export function LeafletMap({ leads, onSelectLead, heightClass = 'h-[420px]' }: L
         fillOpacity: 0.92,
       }).addTo(map);
 
-      const safeName = lead.businessName.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      const safeCat = lead.category.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      const safeLoc = (lead.address || lead.location).replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const safeName = escapeHtml(lead.businessName);
+      const safeCat = escapeHtml(lead.category);
+      const safeLoc = escapeHtml(lead.address || lead.location);
+      const safePhoto = safeImageUrl(lead.photoUrl);
 
       marker.bindTooltip(`${safeName} (${lead.opportunityScore}/100)`, {
         direction: 'top',
@@ -93,7 +95,12 @@ export function LeafletMap({ leads, onSelectLead, heightClass = 'h-[420px]' }: L
       });
 
       marker.bindPopup(
-        `<div style="min-width:180px;font-family:sans-serif">
+        `<div style="min-width:190px;max-width:240px;font-family:sans-serif">
+          ${
+            safePhoto
+              ? `<img src="${escapeHtml(safePhoto)}" alt="${safeName}" style="width:100%;height:92px;object-fit:cover;border-radius:8px;margin-bottom:6px;display:block" onerror="this.style.display='none'" />`
+              : ''
+          }
           <div style="font-weight:700;font-size:13px;color:#0f172a;margin-bottom:2px">${safeName}</div>
           <div style="font-size:11px;color:#475569;margin-bottom:4px">${safeCat} · Score ${lead.opportunityScore}/100</div>
           <div style="font-size:11px;color:#64748b">${safeLoc}</div>
@@ -140,7 +147,7 @@ export function LeafletMap({ leads, onSelectLead, heightClass = 'h-[420px]' }: L
 
   if (mappable.length === 0) {
     return (
-      <div className={`${heightClass} w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0F172A] flex flex-col items-center justify-center p-6 text-center`}>
+      <div className={`${heightClass} w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#10182B] flex flex-col items-center justify-center p-6 text-center`}>
         <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
           No businesses with verified coordinates in the current view
         </p>

@@ -8,7 +8,7 @@ interface BarPoint {
 
 export function SimpleBarChart({
   data,
-  accentClass = 'bg-blue-600 dark:bg-blue-500',
+  accentClass = 'bg-gradient-to-r from-blue-600 to-blue-500',
   emptyLabel = 'No records yet',
 }: {
   data: BarPoint[];
@@ -40,7 +40,7 @@ export function SimpleBarChart({
                 {item.hint ? ` ${item.hint}` : ''}
               </span>
             </div>
-            <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+            <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800/70 overflow-hidden">
               <div
                 className={`h-full rounded-full transition-all duration-300 ${accentClass}`}
                 style={{ width: `${pct}%` }}
@@ -61,16 +61,16 @@ export function FunnelChart({ stages }: { stages: Array<{ label: string; count: 
       {stages.map((stage, idx) => {
         const widthPct = stage.count === 0 ? 0 : Math.max(8, Math.round((stage.count / max) * 100));
         const colors = [
-          'bg-slate-700 dark:bg-slate-500',
+          'bg-slate-600 dark:bg-slate-500',
           'bg-blue-600 dark:bg-blue-500',
+          'bg-sky-600 dark:bg-sky-500',
           'bg-indigo-600 dark:bg-indigo-500',
-          'bg-violet-600 dark:bg-violet-500',
           'bg-emerald-600 dark:bg-emerald-500',
         ];
         return (
           <div key={stage.label} className="grid grid-cols-12 items-center gap-3 text-xs">
             <span className="col-span-4 text-slate-600 dark:text-slate-300 truncate">{stage.label}</span>
-            <div className="col-span-6 h-5 rounded-md bg-slate-100 dark:bg-slate-800/80 overflow-hidden flex items-center">
+            <div className="col-span-6 h-5 rounded-md bg-slate-100 dark:bg-slate-800/70 overflow-hidden flex items-center">
               {widthPct > 0 && (
                 <div
                   className={`h-full rounded-md ${colors[idx % colors.length]} transition-all duration-300`}

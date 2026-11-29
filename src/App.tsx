@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Award,
   BarChart3,
@@ -53,12 +53,22 @@ import {
 import { MessagingPanel } from './components/MessagingPanel';
 import { BusinessDashboard } from './components/BusinessDashboard';
 import { AdminDashboard } from './components/AdminDashboard';
+import { AdminLoginView } from './components/AdminLoginView';
 import { LeadScoutApp } from './leadscout/LeadScoutApp';
 import type { BusinessLead } from './types/domain';
 
+function isAdminRouteUrl(): boolean {
+  if (typeof window === 'undefined') return false;
+  const path = window.location.pathname.replace(/\/+$/, '');
+  const hash = window.location.hash.replace(/\/+$/, '');
+  return path === '/admin' || hash === '#/admin' || hash === '#admin';
+}
+
 function AppRouter() {
   const { firebaseUser, account, isAdmin, loading, needsOnboarding } = useAuth();
-  const [surface, setSurface] = useState<'public' | 'dashboard' | 'leadscout'>('public');
+  const [surface, setSurface] = useState<'public' | 'dashboard' | 'admin'>(() =>
+    isAdminRouteUrl() ? 'admin' : 'public'
+  );
   const [publicPage, setPublicPage] = useState<PublicPageRoute>('home');
   const [authModal, setAuthModal] = useState<{
     open: boolean;
@@ -78,13 +88,41 @@ function AppRouter() {
   const [adminViewMode, setAdminViewMode] = useState(false);
   const [adminInitialTab, setAdminInitialTab] = useState('overview');
 
-  if (surface === 'leadscout') {
-    return <LeadScoutApp onBack={() => setSurface('public')} />;
-  }
+  useEffect(() => {
+    const syncFromUrl = () => {
+      if (isAdminRouteUrl()) {
+        setSurface('admin');
+      } else {
+        setSurface((prev) => (prev === 'admin' ? 'public' : prev));
+      }
+    };
+    window.addEventListener('popstate', syncFromUrl);
+    window.addEventListener('hashchange', syncFromUrl);
+    return () => {
+      window.removeEventListener('popstate', syncFromUrl);
+      window.removeEventListener('hashchange', syncFromUrl);
+    };
+  }, []);
+
+  const openAdminPortal = useCallback(() => {
+    setAuthModal((m) => ({ ...m, open: false }));
+    if (typeof window !== 'undefined' && !isAdminRouteUrl()) {
+      window.history.pushState(null, '', '/admin');
+    }
+    setSurface('admin');
+  }, []);
+
+  const exitToPublic = useCallback(() => {
+    if (typeof window !== 'undefined' && isAdminRouteUrl()) {
+      window.history.pushState(null, '', '/');
+    }
+    setAdminViewMode(false);
+    setSurface('public');
+  }, []);
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#0B1221]">
+      <div className="min-h-screen flex items-center justify-center bg-[#F6F8FB] dark:bg-[#070B14]">
         <div className="text-center space-y-3">
           <div className="w-8 h-8 rounded-full border-2 border-blue-600 border-t-transparent animate-spin mx-auto" />
           <p className="text-sm text-slate-600 dark:text-slate-300">Loading ClientHunt AI...</p>
@@ -96,8 +134,8 @@ function AppRouter() {
   // Suspended account safeguard
   if (firebaseUser && account?.status === 'suspended') {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#0B1221] p-6">
-        <div className="max-w-md w-full rounded-2xl border border-rose-200 dark:border-rose-900 bg-white dark:bg-[#111A2E] p-8 text-center">
+      <div className="min-h-screen flex items-center justify-center bg-[#F6F8FB] dark:bg-[#070B14] p-6">
+        <div className="max-w-md w-full rounded-xl border border-rose-200 dark:border-rose-900 bg-white dark:bg-[#10182B] p-8 text-center shadow-sm">
           <h1 className="text-xl font-bold text-rose-600">Account Suspended</h1>
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
             This account has been suspended by an administrator. Contact support@clienthunt.ai for assistance.
@@ -107,17 +145,47 @@ function AppRouter() {
     );
   }
 
+  // Dedicated Admin Portal (/admin): separate login & direct Admin Console without regular onboarding
+  if (surface === 'admin') {
+    if (firebaseUser && isAdmin) {
+      return (
+        <AdminDashboard
+          initialTab={adminInitialTab}
+          onBackToPublic={exitToPublic}
+          onExitAdmin={() => {
+            if (typeof window !== 'undefined' && isAdminRouteUrl()) {
+              window.history.pushState(null, '', '/');
+            }
+            setAdminViewMode(false);
+            setSurface(needsOnboarding ? 'public' : 'dashboard');
+          }}
+        />
+      );
+    }
+    return (
+      <AdminLoginView
+        onBackToPublic={exitToPublic}
+        onGoToUserDashboard={() => {
+          if (typeof window !== 'undefined' && isAdminRouteUrl()) {
+            window.history.pushState(null, '', '/');
+          }
+          setSurface('dashboard');
+        }}
+      />
+    );
+  }
+
   // Role-based onboarding when authenticated without completed profile
   if (firebaseUser && needsOnboarding && surface === 'dashboard') {
     return <OnboardingView />;
   }
 
-  // Admin Console view
+  // Admin Console view toggled from user dashboard
   if (firebaseUser && isAdmin && surface === 'dashboard' && adminViewMode) {
     return (
       <AdminDashboard
         initialTab={adminInitialTab}
-        onBackToPublic={() => setSurface('public')}
+        onBackToPublic={exitToPublic}
         onExitAdmin={() => setAdminViewMode(false)}
       />
     );
@@ -197,20 +265,21 @@ function AppRouter() {
   if (firebaseUser && surface === 'dashboard') {
     const freelancerNav: NavItem[] = [
       { id: 'overview', label: 'Overview', icon: LayoutDashboard, section: 'Workspace' },
-      { id: 'discover', label: 'Discover Leads', icon: Search, section: 'Discovery' },
-      { id: 'opportunities', label: 'Hiring Opportunities', icon: Target, section: 'Discovery' },
-      { id: 'jobs', label: 'Job Discovery Hub', icon: Briefcase, section: 'Discovery' },
-      { id: 'explorer', label: 'Business Explorer', icon: Compass, section: 'Discovery' },
-      { id: 'analyzer', label: 'AI Lead Analyzer', icon: Sparkles, section: 'AI & Outreach' },
-      { id: 'pitch', label: 'AI Pitch Generator', icon: Wand2, section: 'AI & Outreach' },
-      { id: 'saved', label: 'Saved Leads', icon: Bookmark, section: 'CRM & Marketplace' },
-      { id: 'crm', label: 'My CRM', icon: Kanban, section: 'CRM & Marketplace' },
-      { id: 'projects', label: 'Browse Projects', icon: FileCheck, section: 'CRM & Marketplace' },
-      { id: 'proposals', label: 'My Proposals', icon: ClipboardCheck, section: 'CRM & Marketplace' },
-      { id: 'scholarships', label: 'Scholarship Hub', icon: GraduationCap, section: 'Opportunities' },
-      { id: 'messages', label: 'Messages', icon: MessageSquare, section: 'Account' },
-      { id: 'analytics', label: 'Analytics', icon: BarChart3, section: 'Account' },
-      { id: 'profile', label: 'My Profile', icon: User, section: 'Account' },
+      { id: 'discover', label: 'Business Leads', icon: Search, section: 'Discovery' },
+      { id: 'leadscout', label: 'LeadScout Agent', icon: Sparkles, section: 'Discovery' },
+      { id: 'jobs', label: 'Job Leads', icon: Briefcase, section: 'Discovery' },
+      { id: 'opportunities', label: 'Hiring Posts', icon: Target, section: 'Discovery' },
+      { id: 'explorer', label: 'Explorer', icon: Compass, section: 'Discovery' },
+      { id: 'analyzer', label: 'AI Analyzer', icon: Sparkles, section: 'AI & Outreach' },
+      { id: 'pitch', label: 'AI Pitch Writer', icon: Wand2, section: 'AI & Outreach' },
+      { id: 'saved', label: 'Saved Leads', icon: Bookmark, section: 'Pipeline' },
+      { id: 'crm', label: 'CRM Pipeline', icon: Kanban, section: 'Pipeline' },
+      { id: 'projects', label: 'Projects', icon: FileCheck, section: 'Pipeline' },
+      { id: 'proposals', label: 'Proposals', icon: ClipboardCheck, section: 'Pipeline' },
+      { id: 'scholarships', label: 'Scholarships', icon: GraduationCap, section: 'More' },
+      { id: 'messages', label: 'Messages', icon: MessageSquare, section: 'More' },
+      { id: 'analytics', label: 'Analytics', icon: BarChart3, section: 'More' },
+      { id: 'profile', label: 'Profile', icon: User, section: 'Account' },
       { id: 'settings', label: 'Settings', icon: Settings, section: 'Account' },
     ];
 
@@ -260,6 +329,7 @@ function AppRouter() {
             }
           />
         )}
+        {freelancerTab === 'leadscout' && <LeadScoutApp embedded />}
         {freelancerTab === 'opportunities' && (
           <HiringOpportunitiesView
             onPitchOpportunity={(target) => {
@@ -341,33 +411,21 @@ function AppRouter() {
 
   // Public Website Pages
   return (
-    <div className="min-h-screen flex flex-col bg-white dark:bg-[#0B1221]">
+    <div className="min-h-screen flex flex-col bg-[#F6F8FB] dark:bg-[#070B14]">
       <PublicHeader
         currentPage={publicPage}
         onNavigate={setPublicPage}
         onOpenAuth={(mode) => setAuthModal({ open: true, mode, role: 'freelancer' })}
         onEnterDashboard={() => setSurface('dashboard')}
+        onOpenAdmin={openAdminPortal}
       />
-      <div className="border-b border-blue-100 dark:border-slate-800 bg-blue-50/70 dark:bg-[#0F172A]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex items-center justify-between gap-3 text-xs sm:text-sm">
-          <span className="text-slate-700 dark:text-slate-300 truncate">
-            India Hinglish Lead Finder (no sign-in required)
-          </span>
-          <button
-            type="button"
-            onClick={() => setSurface('leadscout')}
-            className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-          >
-            Open LeadScout
-          </button>
-        </div>
-      </div>
       <main className="flex-1">
         <PublicPages
           page={publicPage}
           onNavigate={setPublicPage}
           onOpenAuth={(mode, role = 'freelancer') => setAuthModal({ open: true, mode, role })}
           onEnterDashboard={() => setSurface('dashboard')}
+          onOpenAdmin={openAdminPortal}
           isSignedIn={Boolean(firebaseUser)}
         />
       </main>
@@ -380,6 +438,7 @@ function AppRouter() {
           setAuthModal((m) => ({ ...m, open: false }));
           setSurface('dashboard');
         }}
+        onOpenAdmin={openAdminPortal}
       />
     </div>
   );

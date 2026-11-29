@@ -24,6 +24,8 @@ export interface RawMapLead {
   whatsappNumber?: string;
   website?: string;
   mapsUrl?: string;
+  photoUrl?: string;
+  photos?: string[];
   rating?: number;
   reviews?: number;
   isDemo?: boolean;

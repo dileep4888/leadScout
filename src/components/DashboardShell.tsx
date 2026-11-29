@@ -104,22 +104,23 @@ export function DashboardShell({
   const activeNav = navItems.find((n) => n.id === activeTab);
 
   return (
-    <div className="min-h-screen flex bg-slate-50 dark:bg-[#0B1221] text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen flex bg-[#F6F8FB] dark:bg-[#070B14] text-slate-900 dark:text-slate-100">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A]">
-        <div className="h-16 px-5 flex items-center justify-between border-b border-slate-200 dark:border-slate-800">
+      <aside className="hidden lg:flex lg:flex-col lg:w-60 lg:shrink-0 border-r border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#0B1120]">
+        <div className="h-14 px-5 flex items-center justify-between border-b border-slate-200/80 dark:border-slate-800/80">
           <button
             onClick={onBackToPublic}
-            className="text-base font-bold tracking-tight text-[#0B1221] dark:text-white whitespace-nowrap shrink-0 cursor-pointer"
+            className="text-base font-bold tracking-tight text-slate-950 dark:text-white whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-2"
           >
-            ClientHunt AI
+            <span className="w-2 h-2 rounded-full bg-blue-600 dark:bg-blue-500" aria-hidden="true" />
+            <span>ClientHunt AI</span>
           </button>
-          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+          <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
             {roleLabel}
           </span>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-0.5">
+        <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-0.5">
           {navItems.map((item, idx) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -128,26 +129,26 @@ export function DashboardShell({
             return (
               <React.Fragment key={item.id}>
                 {showSection && (
-                  <p className="px-3 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                  <p className="px-2.5 pt-3.5 pb-1 text-[11px] font-medium text-slate-400 dark:text-slate-500">
                     {item.section}
                   </p>
                 )}
                 <button
                   onClick={() => onSelectTab(item.id)}
-                  className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+                  className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-[13px] transition-all cursor-pointer border ${
                     active
-                      ? 'bg-blue-600 text-white'
-                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
+                      ? 'bg-blue-50/90 dark:bg-blue-500/12 text-blue-700 dark:text-blue-300 font-semibold border-blue-200/70 dark:border-blue-500/25 shadow-[0_1px_2px_rgba(37,99,235,0.06)]'
+                      : 'border-transparent text-slate-600 dark:text-slate-300 font-medium hover:bg-slate-100/80 dark:hover:bg-slate-800/45 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 truncate">
-                    <Icon className="w-4 h-4 shrink-0" />
+                    <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400 dark:text-slate-500'}`} />
                     <span className="truncate">{item.label}</span>
                   </span>
                   {typeof item.badge === 'number' && item.badge > 0 && (
                     <span
-                      className={`font-mono tabular-nums text-xs px-1.5 py-0.5 rounded ${
-                        active ? 'bg-blue-500 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                      className={`font-mono tabular-nums text-[11px] ${
+                        active ? 'text-blue-700 dark:text-blue-300' : 'text-slate-400 dark:text-slate-500'
                       }`}
                     >
                       {item.badge}
@@ -159,17 +160,17 @@ export function DashboardShell({
           })}
         </nav>
 
-        <div className="p-4 border-t border-slate-200 dark:border-slate-800 space-y-2">
+        <div className="p-3.5 border-t border-slate-200/80 dark:border-slate-800/80 space-y-2.5">
           {adminToggle && (
             <button
               onClick={adminToggle.onToggleAdminView}
-              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-violet-300 dark:border-violet-800 text-xs font-semibold text-violet-700 dark:text-violet-300 hover:bg-violet-50 dark:hover:bg-violet-950/40 cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer"
             >
-              <Shield className="w-3.5 h-3.5" />
+              <Shield className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
               {adminToggle.inAdminView ? 'Exit Admin Console' : 'Admin Console'}
             </button>
           )}
-          <div className="flex items-center justify-between gap-2 pt-1">
+          <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <p className="text-xs font-semibold truncate text-slate-900 dark:text-white">
                 {account?.displayName || firebaseUser?.displayName || 'Account'}
@@ -180,7 +181,7 @@ export function DashboardShell({
             </div>
             <button
               onClick={signOut}
-              className="p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               title="Sign Out"
               aria-label="Sign Out"
             >
@@ -194,14 +195,17 @@ export function DashboardShell({
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div className="fixed inset-0 bg-slate-950/60" onClick={() => setMobileMenuOpen(false)} />
-          <aside className="relative z-10 w-72 max-w-[85vw] bg-white dark:bg-[#0F172A] h-full flex flex-col border-r border-slate-200 dark:border-slate-800">
-            <div className="h-16 px-4 flex items-center justify-between border-b border-slate-200 dark:border-slate-800">
-              <span className="font-bold text-[#0B1221] dark:text-white">ClientHunt AI</span>
+          <aside className="relative z-10 w-72 max-w-[85vw] bg-white dark:bg-[#0B1120] h-full flex flex-col border-r border-slate-200 dark:border-slate-800">
+            <div className="h-14 px-4 flex items-center justify-between border-b border-slate-200 dark:border-slate-800">
+              <span className="font-bold text-slate-950 dark:text-white flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-blue-600 dark:bg-blue-500" aria-hidden="true" />
+                ClientHunt AI
+              </span>
               <button onClick={() => setMobileMenuOpen(false)} className="p-1.5 text-slate-500">
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <nav className="flex-1 overflow-y-auto p-3 space-y-1">
+            <nav className="flex-1 overflow-y-auto p-3 space-y-0.5">
               {navItems.map((item, idx) => {
                 const Icon = item.icon;
                 const active = activeTab === item.id;
@@ -210,7 +214,7 @@ export function DashboardShell({
                 return (
                   <React.Fragment key={item.id}>
                     {showSection && (
-                      <p className="px-3 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                      <p className="px-2.5 pt-3 pb-1 text-[11px] font-medium text-slate-400 dark:text-slate-500">
                         {item.section}
                       </p>
                     )}
@@ -219,10 +223,10 @@ export function DashboardShell({
                         onSelectTab(item.id);
                         setMobileMenuOpen(false);
                       }}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium ${
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors border ${
                         active
-                          ? 'bg-blue-600 text-white'
-                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          ? 'bg-blue-50/90 dark:bg-blue-500/12 text-blue-700 dark:text-blue-300 font-semibold border-blue-200/70 dark:border-blue-500/25'
+                          : 'border-transparent text-slate-600 dark:text-slate-300 font-medium hover:bg-slate-100 dark:hover:bg-slate-800'
                       }`}
                     >
                       <Icon className="w-4 h-4 shrink-0" />
@@ -239,7 +243,7 @@ export function DashboardShell({
                     adminToggle.onToggleAdminView();
                     setMobileMenuOpen(false);
                   }}
-                  className="text-xs font-semibold text-violet-600 dark:text-violet-400"
+                  className="text-xs font-semibold text-blue-600 dark:text-blue-400"
                 >
                   {adminToggle.inAdminView ? 'Exit Admin' : 'Admin Console'}
                 </button>
@@ -254,7 +258,7 @@ export function DashboardShell({
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 px-4 sm:px-6 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] flex items-center justify-between gap-4 sticky top-0 z-30">
+        <header className="h-14 px-4 sm:px-6 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-[#0B1120]/85 backdrop-blur-md flex items-center justify-between gap-4 sticky top-0 z-30">
           <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={() => setMobileMenuOpen(true)}
@@ -263,7 +267,7 @@ export function DashboardShell({
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div className="text-sm text-slate-500 dark:text-slate-400 truncate">
+            <div className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 truncate">
               <span>{roleLabel}</span>
               <span className="mx-2">/</span>
               <span className="font-semibold text-slate-900 dark:text-white">
@@ -272,10 +276,10 @@ export function DashboardShell({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0 relative">
+          <div className="flex items-center gap-1.5 shrink-0 relative">
             <button
               onClick={toggleTheme}
-              className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              className="p-2 rounded-lg border border-transparent hover:border-slate-200/80 dark:hover:border-slate-700/80 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/80 dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
               aria-label="Toggle color theme"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -283,22 +287,22 @@ export function DashboardShell({
 
             <button
               onClick={() => setNotifOpen((o) => !o)}
-              className="relative p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              className="relative p-2 rounded-lg border border-transparent hover:border-slate-200/80 dark:hover:border-slate-700/80 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/80 dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
               aria-label="Open notifications"
             >
               <Bell className="w-4 h-4" />
               {unreadCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-blue-600 text-white text-[10px] font-mono tabular-nums flex items-center justify-center">
+                <span className="absolute top-1 right-1 min-w-[14px] h-3.5 px-1 rounded-full bg-blue-600 text-white text-[9px] font-mono tabular-nums flex items-center justify-center">
                   {unreadCount}
                 </span>
               )}
             </button>
 
             {notifOpen && (
-              <div className="absolute right-0 top-12 w-80 max-w-[90vw] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] shadow-xl p-3 z-50">
+              <div className="absolute right-0 top-12 w-80 max-w-[90vw] rounded-xl border border-slate-200/90 dark:border-slate-800/90 bg-white dark:bg-[#10182B] shadow-2xl p-3 z-50">
                 <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
                   <span className="text-xs font-semibold text-slate-900 dark:text-white">Notifications</span>
-                  <button onClick={() => setNotifOpen(false)} className="text-xs text-slate-400 hover:text-slate-700">
+                  <button onClick={() => setNotifOpen(false)} className="text-xs text-slate-400 hover:text-slate-700 cursor-pointer">
                     Close
                   </button>
                 </div>
@@ -327,7 +331,7 @@ export function DashboardShell({
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto">
           {children}
         </main>
       </div>

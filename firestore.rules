@@ -24,6 +24,7 @@ service cloud.firestore {
     function isAdmin() {
       return isVerified() && (
         request.auth.token.email == 'dileepbairwa844@gmail.com' ||
+        request.auth.token.email == 'dileepbairwa48@gmail.com' ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
@@ -128,7 +129,7 @@ service cloud.firestore {
 
     function isValidBusinessLead(data) {
       return data.keys().hasAll(['ownerId', 'businessName', 'category', 'location', 'source', 'isDemo', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'businessName', 'category', 'location', 'address', 'country', 'state', 'city', 'locality', 'website', 'publicPhone', 'publicEmail', 'instagramUrl', 'openingHours', 'placesEnriched', 'source', 'sourceUrl', 'providerId', 'latitude', 'longitude', 'hasWebsite', 'hasInstagram', 'opportunityScore', 'confidenceScore', 'suggestedServices', 'aiExplanation', 'isDemo', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'businessName', 'category', 'location', 'address', 'country', 'state', 'city', 'locality', 'website', 'publicPhone', 'publicEmail', 'instagramUrl', 'photoUrl', 'photos', 'openingHours', 'placesEnriched', 'source', 'sourceUrl', 'providerId', 'latitude', 'longitude', 'hasWebsite', 'hasInstagram', 'opportunityScore', 'confidenceScore', 'suggestedServices', 'aiExplanation', 'isDemo', 'status', 'createdAt', 'updatedAt'])
         && isValidId(data.ownerId)
         && isValidString(data.businessName, 1, 200)
         && isValidString(data.category, 1, 100)
@@ -142,6 +143,8 @@ service cloud.firestore {
         && (!('publicPhone' in data) || isValidString(data.publicPhone, 0, 60))
         && (!('publicEmail' in data) || isValidString(data.publicEmail, 0, 254))
         && (!('instagramUrl' in data) || isValidString(data.instagramUrl, 0, 400))
+        && (!('photoUrl' in data) || isValidString(data.photoUrl, 0, 600))
+        && (!('photos' in data) || isValidStringList(data.photos, 12))
         && (!('openingHours' in data) || isValidStringList(data.openingHours, 7))
         && (!('placesEnriched' in data) || data.placesEnriched is bool)
         && isValidString(data.source, 1, 80)
@@ -163,7 +166,7 @@ service cloud.firestore {
 
     function isValidHiringOpportunity(data) {
       return data.keys().hasAll(['ownerId', 'title', 'originalText', 'sourceName', 'sourceUrl', 'aiClassification', 'confidenceScore', 'isDemo', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'title', 'originalText', 'companyName', 'requiredService', 'skillsRequired', 'budget', 'location', 'workMode', 'deadline', 'publishedAt', 'sourceName', 'sourceUrl', 'aiClassification', 'confidenceScore', 'isDemo', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'originalText', 'companyName', 'requiredService', 'skillsRequired', 'budget', 'location', 'workMode', 'deadline', 'publishedAt', 'sourceName', 'sourceUrl', 'photoUrl', 'aiClassification', 'confidenceScore', 'isDemo', 'createdAt', 'updatedAt'])
         && isValidId(data.ownerId)
         && isValidString(data.title, 1, 240)
         && isValidString(data.originalText, 1, 4000)
@@ -177,6 +180,7 @@ service cloud.firestore {
         && (!('publishedAt' in data) || isValidString(data.publishedAt, 0, 80))
         && isValidString(data.sourceName, 1, 100)
         && isValidString(data.sourceUrl, 0, 600)
+        && (!('photoUrl' in data) || isValidString(data.photoUrl, 0, 600))
         && data.aiClassification in ['Freelance Project', 'Contract Work', 'Full-Time Job', 'Part-Time Job', 'Internship', 'Agency Requirement', 'Irrelevant Content']
         && data.confidenceScore is number && data.confidenceScore >= 0 && data.confidenceScore <= 100
         && data.isDemo is bool
@@ -186,7 +190,7 @@ service cloud.firestore {
 
     function isValidJobListing(data) {
       return data.keys().hasAll(['ownerId', 'title', 'company', 'sourceProvider', 'originalUrl', 'status', 'isDemo', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'externalJobId', 'title', 'company', 'description', 'requirements', 'skills', 'category', 'location', 'country', 'employmentType', 'workMode', 'salary', 'postedDate', 'deadline', 'sourceProvider', 'originalUrl', 'applicationUrl', 'lastVerifiedAt', 'status', 'isDemo', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'externalJobId', 'title', 'company', 'description', 'requirements', 'skills', 'category', 'location', 'country', 'employmentType', 'workMode', 'salary', 'postedDate', 'deadline', 'sourceProvider', 'originalUrl', 'applicationUrl', 'companyLogoUrl', 'photoUrl', 'lastVerifiedAt', 'status', 'isDemo', 'createdAt', 'updatedAt'])
         && isValidId(data.ownerId)
         && (!('externalJobId' in data) || isValidString(data.externalJobId, 0, 120))
         && isValidString(data.title, 1, 240)
@@ -205,6 +209,8 @@ service cloud.firestore {
         && data.sourceProvider in ['Google Jobs', 'LinkedIn Jobs', 'Other Existing Source']
         && isValidString(data.originalUrl, 1, 600)
         && (!('applicationUrl' in data) || isValidString(data.applicationUrl, 0, 600))
+        && (!('companyLogoUrl' in data) || isValidString(data.companyLogoUrl, 0, 600))
+        && (!('photoUrl' in data) || isValidString(data.photoUrl, 0, 600))
         && (!('lastVerifiedAt' in data) || isValidString(data.lastVerifiedAt, 0, 80))
         && data.status in ['active', 'expired', 'removed', 'flagged']
         && data.isDemo is bool
@@ -214,7 +220,7 @@ service cloud.firestore {
 
     function isValidSavedJob(data) {
       return data.keys().hasAll(['ownerId', 'jobId', 'title', 'company', 'sourceProvider', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'jobId', 'title', 'company', 'location', 'employmentType', 'workMode', 'salary', 'sourceProvider', 'originalUrl', 'applicationUrl', 'skills', 'notes', 'isDemo', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'jobId', 'title', 'company', 'location', 'employmentType', 'workMode', 'salary', 'sourceProvider', 'originalUrl', 'applicationUrl', 'companyLogoUrl', 'photoUrl', 'skills', 'notes', 'isDemo', 'createdAt', 'updatedAt'])
         && isValidId(data.ownerId)
         && isValidId(data.jobId)
         && isValidString(data.title, 1, 240)
@@ -226,6 +232,8 @@ service cloud.firestore {
         && isValidString(data.sourceProvider, 1, 80)
         && (!('originalUrl' in data) || isValidString(data.originalUrl, 0, 600))
         && (!('applicationUrl' in data) || isValidString(data.applicationUrl, 0, 600))
+        && (!('companyLogoUrl' in data) || isValidString(data.companyLogoUrl, 0, 600))
+        && (!('photoUrl' in data) || isValidString(data.photoUrl, 0, 600))
         && (!('skills' in data) || isValidStringList(data.skills, 20))
         && (!('notes' in data) || isValidString(data.notes, 0, 1500))
         && (!('isDemo' in data) || data.isDemo is bool)
@@ -380,7 +388,7 @@ service cloud.firestore {
 
     function isValidSavedLead(data) {
       return data.keys().hasAll(['ownerId', 'leadId', 'businessName', 'category', 'location', 'source', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'leadId', 'businessName', 'category', 'location', 'website', 'publicPhone', 'publicEmail', 'source', 'sourceUrl', 'opportunityScore', 'suggestedServices', 'notes', 'isDemo', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'leadId', 'businessName', 'category', 'location', 'website', 'publicPhone', 'publicEmail', 'source', 'sourceUrl', 'photoUrl', 'photos', 'opportunityScore', 'suggestedServices', 'notes', 'isDemo', 'createdAt', 'updatedAt'])
         && isValidId(data.ownerId)
         && isValidId(data.leadId)
         && isValidString(data.businessName, 1, 200)
@@ -391,6 +399,8 @@ service cloud.firestore {
         && (!('publicEmail' in data) || isValidString(data.publicEmail, 0, 254))
         && isValidString(data.source, 1, 80)
         && (!('sourceUrl' in data) || isValidString(data.sourceUrl, 0, 600))
+        && (!('photoUrl' in data) || isValidString(data.photoUrl, 0, 600))
+        && (!('photos' in data) || isValidStringList(data.photos, 12))
         && (!('opportunityScore' in data) || (data.opportunityScore is number && data.opportunityScore >= 0 && data.opportunityScore <= 100))
         && (!('suggestedServices' in data) || isValidStringList(data.suggestedServices, 12))
         && (!('notes' in data) || isValidString(data.notes, 0, 1500))
@@ -401,13 +411,14 @@ service cloud.firestore {
 
     function isValidCrmItem(data) {
       return data.keys().hasAll(['ownerId', 'businessName', 'status', 'estimatedValue', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'leadId', 'businessName', 'category', 'location', 'source', 'status', 'estimatedValue', 'followUpDate', 'notes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'leadId', 'businessName', 'category', 'location', 'source', 'photoUrl', 'status', 'estimatedValue', 'followUpDate', 'notes', 'createdAt', 'updatedAt'])
         && isValidId(data.ownerId)
         && (!('leadId' in data) || isValidString(data.leadId, 0, 128))
         && isValidString(data.businessName, 1, 200)
         && (!('category' in data) || isValidString(data.category, 0, 100))
         && (!('location' in data) || isValidString(data.location, 0, 200))
         && (!('source' in data) || isValidString(data.source, 0, 80))
+        && (!('photoUrl' in data) || isValidString(data.photoUrl, 0, 600))
         && data.status in ['New', 'Interested', 'Saved', 'Contacted', 'Replied', 'Negotiating', 'Converted', 'Not Interested', 'Closed']
         && data.estimatedValue is number && data.estimatedValue >= 0
         && (!('followUpDate' in data) || isValidString(data.followUpDate, 0, 40))
@@ -660,7 +671,7 @@ service cloud.firestore {
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['opportunityScore', 'confidenceScore', 'suggestedServices', 'aiExplanation', 'openingHours', 'placesEnriched', 'status', 'updatedAt']))
+          && incoming().diff(existing()).affectedKeys().hasOnly(['opportunityScore', 'confidenceScore', 'suggestedServices', 'aiExplanation', 'openingHours', 'placesEnriched', 'photoUrl', 'photos', 'status', 'updatedAt']))
       );
       allow delete: if isValidId(leadId) && (isOwner(existing().ownerId) || isAdmin());
     }

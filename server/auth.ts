@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { NextFunction, Request, Response } from 'express';
 
-const ADMIN_EMAILS = new Set(['dileepbairwa844@gmail.com']);
+const ADMIN_EMAILS = new Set(['dileepbairwa844@gmail.com', 'dileepbairwa48@gmail.com']);
 
 function getProjectId(): string {
   try {

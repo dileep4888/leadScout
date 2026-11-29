@@ -5,10 +5,13 @@ import {
   Bookmark,
   Briefcase,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   FileText,
   Flag,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
 } from 'lucide-react';
@@ -28,7 +31,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { apiFetch } from '../lib/apiClient';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
-import { safeHttpUrl } from '../lib/url';
+import { safeHttpUrl, safeImageUrl } from '../lib/url';
 import type {
   JobAlert,
   JobApplication,
@@ -36,6 +39,7 @@ import type {
   JobMatchAnalysis,
   SavedJob,
 } from '../types/domain';
+import { LeadScoutApp } from '../leadscout/LeadScoutApp';
 
 const JOB_CATEGORIES = [
   'All Categories',
@@ -70,6 +74,7 @@ type JobHubTab =
   | 'remote'
   | 'internships'
   | 'freelance'
+  | 'leadscout'
   | 'saved'
   | 'applied'
   | 'alerts';
@@ -85,6 +90,7 @@ export function JobDiscoveryHub({
   const { toast } = useToast();
 
   const [tab, setTab] = useState<JobHubTab>('discover');
+  const [showFilters, setShowFilters] = useState(false);
   const [queryText, setQueryText] = useState('Web Developer');
   const [skillFilter, setSkillFilter] = useState('');
   const [category, setCategory] = useState('All Categories');
@@ -249,6 +255,8 @@ export function JobDiscoveryHub({
 
   const handleSaveJob = async (job: JobListing) => {
     if (!firebaseUser) return;
+    const safeLogo = safeImageUrl(job.companyLogoUrl);
+    const safePhoto = safeImageUrl(job.photoUrl);
     try {
       await addDoc(collection(db, 'savedJobs'), {
         ownerId: firebaseUser.uid,
@@ -262,6 +270,8 @@ export function JobDiscoveryHub({
         sourceProvider: job.sourceProvider,
         originalUrl: (job.originalUrl || '').slice(0, 590),
         applicationUrl: (job.applicationUrl || job.originalUrl || '').slice(0, 590),
+        ...(safeLogo ? { companyLogoUrl: safeLogo.slice(0, 590) } : {}),
+        ...(safePhoto ? { photoUrl: safePhoto.slice(0, 590) } : {}),
         skills: (job.skills || []).slice(0, 15),
         isDemo: Boolean(job.isDemo),
         createdAt: serverTimestamp(),
@@ -387,6 +397,7 @@ export function JobDiscoveryHub({
     { id: 'remote', label: 'Remote Jobs' },
     { id: 'internships', label: 'Internships' },
     { id: 'freelance', label: 'Freelance & Contract' },
+    { id: 'leadscout', label: 'LeadScout Agent' },
     { id: 'saved', label: `Saved (${savedJobs.length})` },
     { id: 'applied', label: `Applied (${appliedJobs.length})` },
     { id: 'alerts', label: `Alerts (${jobAlerts.length})` },
@@ -404,7 +415,7 @@ export function JobDiscoveryHub({
     }
     if (items.length === 0) {
       return (
-        <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2E] p-10 text-center">
+        <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#10182B] p-10 text-center">
           <Briefcase className="w-8 h-8 text-slate-400 mx-auto" />
           <h3 className="mt-3 text-base font-semibold text-slate-900 dark:text-white">
             No Jobs Match Current Filters
@@ -422,7 +433,7 @@ export function JobDiscoveryHub({
           return (
             <article
               key={job.id}
-              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5 flex flex-col justify-between"
+              className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5 flex flex-col justify-between"
             >
               <div>
                 <div className="flex items-start justify-between gap-3">
@@ -438,12 +449,30 @@ export function JobDiscoveryHub({
                   )}
                 </div>
 
-                <h3 className="mt-1.5 text-lg font-bold text-[#0B1221] dark:text-white leading-snug">
-                  {job.title}
-                </h3>
-                <p className="mt-1 text-xs font-medium text-slate-700 dark:text-slate-300">
-                  {job.company} · {job.location}
-                </p>
+                <div className="mt-1.5 flex items-start gap-3">
+                  {(() => {
+                    const logoUrl = safeImageUrl(job.companyLogoUrl || job.photoUrl);
+                    return logoUrl ? (
+                      <img
+                        src={logoUrl}
+                        alt={job.company}
+                        loading="lazy"
+                        onError={(e) => {
+                          e.currentTarget.style.display = 'none';
+                        }}
+                        className="w-11 h-11 rounded-lg object-cover shrink-0 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                      />
+                    ) : null;
+                  })()}
+                  <div className="min-w-0">
+                    <h3 className="text-lg font-bold text-slate-950 dark:text-white leading-snug">
+                      {job.title}
+                    </h3>
+                    <p className="mt-1 text-xs font-medium text-slate-700 dark:text-slate-300">
+                      {job.company} · {job.location}
+                    </p>
+                  </div>
+                </div>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                   Salary: {job.salary || 'Not specified'} · Posted: {job.postedDate || 'Not specified'}
                 </p>
@@ -523,31 +552,56 @@ export function JobDiscoveryHub({
     );
   };
 
+  const activeFilterCount = [
+    workMode !== 'All',
+    employmentType !== 'All',
+    experienceLevel !== 'All',
+    sourceFilter !== 'All',
+    Boolean(skillFilter.trim()),
+    Boolean(companyFilter.trim()),
+    salaryPresentOnly,
+    datePostedFilter !== 'All',
+    !includeGoogleJobs,
+    !includeLinkedInJobs,
+  ].filter(Boolean).length;
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <p className="text-xs font-medium text-violet-600 dark:text-violet-400">
-            Unified Job &amp; Project Discovery · Google Jobs + LinkedIn Jobs
+          <p className="text-xs font-semibold text-blue-600 dark:text-blue-400">
+            Job Leads · Google Jobs &amp; LinkedIn Jobs
           </p>
-          <h1 className="text-2xl font-bold text-[#0B1221] dark:text-white mt-0.5">
-            Job &amp; Hiring Opportunity Hub
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-950 dark:text-white mt-0.5">
+            Job &amp; Hiring Hub
           </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
-            Every card below is a verified Type A Hiring Opportunity — strictly separated from Type B Potential Business Leads.
+          <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
+            Search verified hiring roles, compare AI match scores, or launch the LeadScout agent.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setTab('leadscout')}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              tab === 'leadscout'
+                ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300'
+                : 'border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] hover:bg-slate-50 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+            LeadScout Agent
+          </button>
           {onSwitchToBusinessLeads && (
             <button
               onClick={onSwitchToBusinessLeads}
-              className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111A2E] text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-3 py-2 rounded-lg border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Switch to Business Leads
+              Business Leads
             </button>
           )}
-          <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] text-xs font-medium cursor-pointer whitespace-nowrap shrink-0">
+          <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] text-xs font-medium cursor-pointer whitespace-nowrap shrink-0">
             <input
               type="checkbox"
               checked={demoMode}
@@ -559,20 +613,20 @@ export function JobDiscoveryHub({
               }}
               className="rounded"
             />
-            Sample Demo Mode
+            Sample Demo
           </label>
         </div>
       </div>
 
       {/* Sub-navigation bar */}
-      <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl overflow-x-auto">
+      <div className="flex items-center gap-1 p-1 bg-slate-100/90 dark:bg-[#0B1120] border border-slate-200/70 dark:border-slate-800/80 rounded-lg overflow-x-auto">
         {subTabs.map((t) => (
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
-            className={`px-3 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+            className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               tab === t.id
-                ? 'bg-white dark:bg-[#0B1221] text-slate-900 dark:text-white shadow-xs'
+                ? 'bg-white dark:bg-[#10182B] text-slate-900 dark:text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
@@ -581,24 +635,26 @@ export function JobDiscoveryHub({
         ))}
       </div>
 
+      {tab === 'leadscout' && <LeadScoutApp embedded />}
+
       {/* Overview Tab */}
       {tab === 'overview' && (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="rounded-xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 dark:divide-slate-800/80 overflow-hidden">
             {[
               { label: 'Active Search Results', value: jobs.length },
               { label: 'Saved Jobs', value: savedJobs.length },
               { label: 'Tracked Applications', value: appliedJobs.length },
               { label: 'Active Job Alerts', value: jobAlerts.filter((a) => a.active).length },
             ].map((s) => (
-              <div key={s.label} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-4">
+              <div key={s.label} className="p-4 sm:p-5">
                 <p className="text-xs text-slate-500 dark:text-slate-400">{s.label}</p>
                 <p className="mt-1 text-2xl font-bold font-mono tabular-nums">{s.value}</p>
               </div>
             ))}
           </div>
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-6 space-y-3">
-            <h2 className="text-base font-bold">Quick Job Discovery Presets</h2>
+          <div className="rounded-xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-6 space-y-3">
+            <h2 className="text-base font-semibold">Quick Job Discovery Presets</h2>
             <div className="flex flex-wrap gap-2">
               {[
                 { label: 'Remote React Developer', q: 'React Developer', mode: 'Remote' },
@@ -615,7 +671,7 @@ export function JobDiscoveryHub({
                     setTab('discover');
                     runSearch(undefined, { query: preset.q, workMode: preset.mode });
                   }}
-                  className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                  className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                 >
                   {preset.label}
                 </button>
@@ -628,7 +684,7 @@ export function JobDiscoveryHub({
       {/* Search & Filter Panel for discovery tabs */}
       {['discover', 'recommended', 'remote', 'internships', 'freelance'].includes(tab) && (
         <>
-          <form onSubmit={(e) => runSearch(e)} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5 space-y-4">
+          <form onSubmit={(e) => runSearch(e)} className="rounded-xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-4 sm:p-5 space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Job Title / Keyword *</label>
@@ -637,90 +693,42 @@ export function JobDiscoveryHub({
                   value={queryText}
                   onChange={(e) => setQueryText(e.target.value)}
                   placeholder="e.g. Frontend Engineer, Video Editor"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm"
                 />
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Category</label>
-                <select value={category} onChange={(e) => setCategory(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm">
+                <select value={category} onChange={(e) => setCategory(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm">
                   {JOB_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Country</label>
-                <input value={country} onChange={(e) => setCountry(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm" />
+                <input value={country} onChange={(e) => setCountry(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm" />
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">City / State</label>
-                <input value={cityFilter} onChange={(e) => setCityFilter(e.target.value)} placeholder="e.g. Jaipur, Bengaluru" className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm" />
+                <input value={cityFilter} onChange={(e) => setCityFilter(e.target.value)} placeholder="e.g. Jaipur, Bengaluru" className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm" />
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Work Mode</label>
-                <select value={workMode} onChange={(e) => setWorkMode(e.target.value)} className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-xs">
-                  <option value="All">All Modes</option>
-                  <option value="Remote">Remote</option>
-                  <option value="Hybrid">Hybrid</option>
-                  <option value="On-site">On-site</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Employment Type</label>
-                <select value={employmentType} onChange={(e) => setEmploymentType(e.target.value)} className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-xs">
-                  <option value="All">All Types</option>
-                  <option value="Full-time">Full-time</option>
-                  <option value="Part-time">Part-time</option>
-                  <option value="Contract">Contract</option>
-                  <option value="Internship">Internship</option>
-                  <option value="Freelance">Freelance</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Experience Level</label>
-                <select value={experienceLevel} onChange={(e) => setExperienceLevel(e.target.value)} className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-xs">
-                  <option value="All">All Levels</option>
-                  <option value="Entry">Entry / Junior</option>
-                  <option value="Intermediate">Intermediate</option>
-                  <option value="Senior">Senior</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Source Provider</label>
-                <select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-xs">
-                  <option value="All">All Sources</option>
-                  <option value="Google Jobs">Google Jobs</option>
-                  <option value="LinkedIn Jobs">LinkedIn Jobs</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Skill Filter</label>
-                <input value={skillFilter} onChange={(e) => setSkillFilter(e.target.value)} placeholder="e.g. React, Figma" className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-xs" />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Company Filter</label>
-                <input value={companyFilter} onChange={(e) => setCompanyFilter(e.target.value)} placeholder="Filter company..." className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-xs" />
-              </div>
-            </div>
-
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
-              <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600 dark:text-slate-300">
-                <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                  <input type="checkbox" checked={includeGoogleJobs} onChange={(e) => setIncludeGoogleJobs(e.target.checked)} className="rounded" /> Google Jobs
-                </label>
-                <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                  <input type="checkbox" checked={includeLinkedInJobs} onChange={(e) => setIncludeLinkedInJobs(e.target.checked)} className="rounded" /> LinkedIn Jobs
-                </label>
-                <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                  <input type="checkbox" checked={salaryPresentOnly} onChange={(e) => setSalaryPresentOnly(e.target.checked)} className="rounded" /> Salary specified only
-                </label>
-                <select value={datePostedFilter} onChange={(e) => setDatePostedFilter(e.target.value)} className="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-xs">
-                  <option value="All">Any date posted</option>
-                  <option value="24h">Last 24 hours</option>
-                </select>
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowFilters((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                    showFilters || activeFilterCount > 0
+                      ? 'border-blue-500/60 bg-blue-50/70 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300'
+                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>More Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
+                  {showFilters ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                </button>
                 {dedupStats && (
-                  <span className="font-mono tabular-nums text-slate-500">
+                  <span className="text-xs font-mono tabular-nums text-slate-500">
                     Deduplicated: {dedupStats.duplicatesRemoved} merged
                   </span>
                 )}
@@ -735,6 +743,74 @@ export function JobDiscoveryHub({
                 {loading ? 'Searching Jobs...' : demoMode ? 'Load Sample Jobs' : 'Search Jobs'}
               </button>
             </div>
+
+            {showFilters && (
+              <div className="pt-4 border-t border-slate-100 dark:border-slate-800/80 space-y-4">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Work Mode</label>
+                    <select value={workMode} onChange={(e) => setWorkMode(e.target.value)} className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-xs">
+                      <option value="All">All Modes</option>
+                      <option value="Remote">Remote</option>
+                      <option value="Hybrid">Hybrid</option>
+                      <option value="On-site">On-site</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Employment Type</label>
+                    <select value={employmentType} onChange={(e) => setEmploymentType(e.target.value)} className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-xs">
+                      <option value="All">All Types</option>
+                      <option value="Full-time">Full-time</option>
+                      <option value="Part-time">Part-time</option>
+                      <option value="Contract">Contract</option>
+                      <option value="Internship">Internship</option>
+                      <option value="Freelance">Freelance</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Experience Level</label>
+                    <select value={experienceLevel} onChange={(e) => setExperienceLevel(e.target.value)} className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-xs">
+                      <option value="All">All Levels</option>
+                      <option value="Entry">Entry / Junior</option>
+                      <option value="Intermediate">Intermediate</option>
+                      <option value="Senior">Senior</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Source Provider</label>
+                    <select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-xs">
+                      <option value="All">All Sources</option>
+                      <option value="Google Jobs">Google Jobs</option>
+                      <option value="LinkedIn Jobs">LinkedIn Jobs</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Skill Filter</label>
+                    <input value={skillFilter} onChange={(e) => setSkillFilter(e.target.value)} placeholder="e.g. React, Figma" className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-xs" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Company Filter</label>
+                    <input value={companyFilter} onChange={(e) => setCompanyFilter(e.target.value)} placeholder="Filter company..." className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-xs" />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600 dark:text-slate-300">
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input type="checkbox" checked={includeGoogleJobs} onChange={(e) => setIncludeGoogleJobs(e.target.checked)} className="rounded" /> Google Jobs
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input type="checkbox" checked={includeLinkedInJobs} onChange={(e) => setIncludeLinkedInJobs(e.target.checked)} className="rounded" /> LinkedIn Jobs
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input type="checkbox" checked={salaryPresentOnly} onChange={(e) => setSalaryPresentOnly(e.target.checked)} className="rounded" /> Salary specified only
+                  </label>
+                  <select value={datePostedFilter} onChange={(e) => setDatePostedFilter(e.target.value)} className="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-xs">
+                    <option value="All">Any date posted</option>
+                    <option value="24h">Last 24 hours</option>
+                  </select>
+                </div>
+              </div>
+            )}
           </form>
 
           {providerAlerts.some((p) => !p.configured || p.error) && (
@@ -795,16 +871,34 @@ export function JobDiscoveryHub({
       {tab === 'saved' && (
         <div className="space-y-4">
           {savedJobs.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2E] p-10 text-center text-sm text-slate-500">
+            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#10182B] p-10 text-center text-sm text-slate-500">
               No saved jobs yet. Bookmark listings from Discover Jobs to track them here.
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {savedJobs.map((sj) => (
-                <div key={sj.id} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5 space-y-2">
+                <div key={sj.id} className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5 space-y-2">
                   <p className="text-xs text-slate-500">{sj.sourceProvider} · {sj.employmentType} · {sj.workMode}</p>
-                  <h3 className="text-base font-bold text-[#0B1221] dark:text-white">{sj.title}</h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-300">{sj.company} · {sj.location}</p>
+                  <div className="flex items-start gap-3">
+                    {(() => {
+                      const savedLogo = safeImageUrl(sj.companyLogoUrl || sj.photoUrl);
+                      return savedLogo ? (
+                        <img
+                          src={savedLogo}
+                          alt={sj.company}
+                          loading="lazy"
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none';
+                          }}
+                          className="w-10 h-10 rounded-lg object-cover shrink-0 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                        />
+                      ) : null;
+                    })()}
+                    <div className="min-w-0">
+                      <h3 className="text-base font-bold text-slate-950 dark:text-white">{sj.title}</h3>
+                      <p className="text-xs text-slate-600 dark:text-slate-300">{sj.company} · {sj.location}</p>
+                    </div>
+                  </div>
                   <p className="text-xs font-mono tabular-nums text-slate-500">Salary: {sj.salary}</p>
                   <div className="pt-3 flex items-center justify-between gap-2 border-t border-slate-100 dark:border-slate-800">
                     {(() => {
@@ -842,16 +936,16 @@ export function JobDiscoveryHub({
       {tab === 'applied' && (
         <div className="space-y-4">
           {appliedJobs.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2E] p-10 text-center text-sm text-slate-500">
+            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#10182B] p-10 text-center text-sm text-slate-500">
               No tracked job applications yet. Open any job card and generate an application draft or click Track Application.
             </div>
           ) : (
             <div className="space-y-3">
               {appliedJobs.map((app) => (
-                <div key={app.id} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div key={app.id} className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1">
                     <p className="text-xs text-slate-500">{app.sourceProvider} · Applied {app.appliedDate || 'Draft'}</p>
-                    <h3 className="text-base font-bold text-[#0B1221] dark:text-white">{app.title}</h3>
+                    <h3 className="text-base font-bold text-slate-950 dark:text-white">{app.title}</h3>
                     <p className="text-xs text-slate-600 dark:text-slate-300">{app.company}</p>
                     {app.coverLetterDraft && (
                       <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 max-w-2xl">{app.coverLetterDraft}</p>
@@ -871,7 +965,7 @@ export function JobDiscoveryHub({
                           handleFirestoreError(err, OperationType.UPDATE, `jobApplications/${app.id}`);
                         }
                       }}
-                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-xs"
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-xs"
                     >
                       {['Draft', 'Applied', 'Interviewing', 'Offer', 'Rejected', 'Withdrawn'].map((st) => (
                         <option key={st} value={st}>{st}</option>
@@ -901,7 +995,7 @@ export function JobDiscoveryHub({
       {/* Job Alerts Tab */}
       {tab === 'alerts' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <form onSubmit={createAlert} className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5 space-y-4 h-fit">
+          <form onSubmit={createAlert} className="lg:col-span-5 rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5 space-y-4 h-fit">
             <h2 className="text-base font-bold flex items-center gap-2">
               <Bell className="w-4 h-4 text-blue-600" /> Create Job Alert
             </h2>
@@ -916,7 +1010,7 @@ export function JobDiscoveryHub({
               </div>
               <div>
                 <label className="block text-xs font-medium mb-1">Work Mode</label>
-                <select value={alertWorkMode} onChange={(e) => setAlertWorkMode(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm">
+                <select value={alertWorkMode} onChange={(e) => setAlertWorkMode(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm">
                   <option value="Any">Any</option>
                   <option value="Remote">Remote</option>
                   <option value="Hybrid">Hybrid</option>
@@ -931,12 +1025,12 @@ export function JobDiscoveryHub({
 
           <div className="lg:col-span-7 space-y-3">
             {jobAlerts.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2E] p-8 text-center text-sm text-slate-500">
+              <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#10182B] p-8 text-center text-sm text-slate-500">
                 No job alerts configured yet.
               </div>
             ) : (
               jobAlerts.map((al) => (
-                <div key={al.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-4 flex items-center justify-between gap-4">
+                <div key={al.id} className="rounded-xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-4 flex items-center justify-between gap-4">
                   <div>
                     <p className="text-sm font-semibold">{al.keywords}</p>
                     <p className="text-xs text-slate-500">{al.country} · {al.workMode || 'Any'} · {al.active ? 'Active' : 'Paused'}</p>
@@ -978,21 +1072,37 @@ export function JobDiscoveryHub({
       {/* Job Details Modal with AI Match & Cover Letter / Proposal Generator */}
       {selectedJob && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 overflow-y-auto">
-          <div className="max-w-2xl w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-6 space-y-5 max-h-[90vh] overflow-y-auto">
+          <div className="max-w-2xl w-full rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-6 space-y-5 max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
-              <div>
-                <p className="text-xs text-slate-500">
-                  Type A: Hiring Opportunity · {selectedJob.sourceProvider} · {selectedJob.employmentType} · {selectedJob.workMode}
-                </p>
-                <h2 className="mt-1 text-xl font-bold text-[#0B1221] dark:text-white">{selectedJob.title}</h2>
-                <p className="text-sm text-slate-600 dark:text-slate-300">{selectedJob.company} · {selectedJob.location}</p>
+              <div className="flex items-start gap-3 min-w-0">
+                {(() => {
+                  const modalLogo = safeImageUrl(selectedJob.companyLogoUrl || selectedJob.photoUrl);
+                  return modalLogo ? (
+                    <img
+                      src={modalLogo}
+                      alt={selectedJob.company}
+                      loading="lazy"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }}
+                      className="w-12 h-12 rounded-xl object-cover shrink-0 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    />
+                  ) : null;
+                })()}
+                <div className="min-w-0">
+                  <p className="text-xs text-slate-500">
+                    Type A: Hiring Opportunity · {selectedJob.sourceProvider} · {selectedJob.employmentType} · {selectedJob.workMode}
+                  </p>
+                  <h2 className="mt-1 text-xl font-bold text-slate-950 dark:text-white">{selectedJob.title}</h2>
+                  <p className="text-sm text-slate-600 dark:text-slate-300">{selectedJob.company} · {selectedJob.location}</p>
+                </div>
               </div>
-              <button onClick={() => setSelectedJob(null)} className="text-xs text-slate-500 hover:text-slate-900 cursor-pointer">
+              <button onClick={() => setSelectedJob(null)} className="text-xs text-slate-500 hover:text-slate-900 cursor-pointer shrink-0">
                 Close
               </button>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs bg-slate-50 dark:bg-[#0B1221] p-3.5 rounded-xl">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs bg-slate-50 dark:bg-[#070C17] p-3.5 rounded-xl">
               <div>
                 <span className="text-slate-400 block">Salary</span>
                 <strong className="font-mono tabular-nums">{selectedJob.salary || 'Not specified'}</strong>
@@ -1033,7 +1143,7 @@ export function JobDiscoveryHub({
             )}
 
             {/* AI Cover Letter / Proposal Generator */}
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+            <div className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold flex items-center gap-1.5">
                   <FileText className="w-4 h-4 text-blue-600" /> AI Application Draft Generator
@@ -1042,7 +1152,7 @@ export function JobDiscoveryHub({
                   <select
                     value={draftFormat}
                     onChange={(e) => setDraftFormat(e.target.value as any)}
-                    className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-xs"
+                    className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-xs"
                   >
                     <option value="Cover Letter">Cover Letter</option>
                     <option value="Short Pitch">Short Pitch</option>
@@ -1067,7 +1177,7 @@ export function JobDiscoveryHub({
                     rows={5}
                     value={generatedDraft.body}
                     onChange={(e) => setGeneratedDraft((g) => (g ? { ...g, body: e.target.value } : g))}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-xs"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-xs"
                   />
                   <div className="flex gap-2">
                     <button

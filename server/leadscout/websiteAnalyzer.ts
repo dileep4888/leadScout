@@ -77,6 +77,29 @@ function extractFirstSocialLink(html: string, domainRegex: RegExp): string | und
   return undefined;
 }
 
+function extractWebsiteImageUrl(html: string, finalUrl: string): string | undefined {
+  const patterns = [
+    /<meta[^>]+(?:property|name)\s*=\s*["'](?:og:image|og:image:secure_url|twitter:image|twitter:image:src)["'][^>]*content\s*=\s*["']([^"']+)["'][^>]*>/i,
+    /<meta[^>]+content\s*=\s*["']([^"']+)["'][^>]*(?:property|name)\s*=\s*["'](?:og:image|og:image:secure_url|twitter:image|twitter:image:src)["'][^>]*>/i,
+    /<link[^>]+rel\s*=\s*["'](?:apple-touch-icon|icon|shortcut icon)["'][^>]*href\s*=\s*["']([^"']+)["'][^>]*>/i,
+    /<link[^>]+href\s*=\s*["']([^"']+)["'][^>]*rel\s*=\s*["'](?:apple-touch-icon|icon|shortcut icon)["'][^>]*>/i,
+  ];
+  for (const rx of patterns) {
+    const m = html.match(rx);
+    const raw = m?.[1]?.trim();
+    if (!raw || raw.startsWith('data:')) continue;
+    try {
+      const resolved = new URL(raw, finalUrl).toString();
+      if (resolved.length <= 580 && isSafePublicUrl(resolved)) {
+        return resolved;
+      }
+    } catch {
+      // ignore invalid URL
+    }
+  }
+  return undefined;
+}
+
 export function parseHtmlIntoWebsiteCheck(
   html: string,
   finalUrl: string,
@@ -123,6 +146,7 @@ export function parseHtmlIntoWebsiteCheck(
     html,
     /(?:^|\/\/)(?:www\.)?linkedin\.com\/(?:company|in)\/[a-zA-Z0-9._-]+/i
   );
+  const imageUrl = extractWebsiteImageUrl(html, finalUrl);
 
   return {
     checked: true,
@@ -139,6 +163,7 @@ export function parseHtmlIntoWebsiteCheck(
     },
     loadTimeMs,
     ...(title ? { title } : {}),
+    ...(imageUrl ? { imageUrl } : {}),
   };
 }
 

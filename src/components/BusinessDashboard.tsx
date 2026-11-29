@@ -160,7 +160,7 @@ export function BusinessDashboard({
         <div className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h1 className="text-2xl font-bold text-[#0B1221] dark:text-white">
+              <h1 className="text-2xl font-bold text-slate-950 dark:text-white">
                 {businessProfile?.companyName || 'Business Workspace'}
               </h1>
               <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
@@ -182,15 +182,15 @@ export function BusinessDashboard({
               { label: 'Shortlisted Freelancers', value: shortlisted.length },
               { label: 'Projects Completed', value: completedProjects },
             ].map((s) => (
-              <div key={s.label} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5">
+              <div key={s.label} className="rounded-xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5">
                 <p className="text-xs text-slate-500 dark:text-slate-400">{s.label}</p>
-                <p className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-[#0B1221] dark:text-white">{s.value}</p>
+                <p className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-950 dark:text-white">{s.value}</p>
               </div>
             ))}
           </div>
 
           {projects.length === 0 && (
-            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2E] p-8 text-center">
+            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#10182B] p-8 text-center">
               <h3 className="text-base font-semibold">Publish Your First Freelance Project</h3>
               <p className="text-sm text-slate-500 mt-1">
                 Create a structured brief with budget, skills, and deadline to receive proposals from verified freelancers.
@@ -208,24 +208,24 @@ export function BusinessDashboard({
       {tab === 'projects' && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <h1 className="text-2xl font-bold text-[#0B1221] dark:text-white">My Projects</h1>
+            <h1 className="text-2xl font-bold text-slate-950 dark:text-white">My Projects</h1>
             <button onClick={() => setTab('post')} className="px-3.5 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold cursor-pointer">
               + New Project
             </button>
           </div>
           {projects.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2E] p-10 text-center text-sm text-slate-500">
+            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#10182B] p-10 text-center text-sm text-slate-500">
               No projects created yet.
             </div>
           ) : (
             <div className="space-y-4">
               {projects.map((proj) => (
-                <div key={proj.id} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div key={proj.id} className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
                     <p className="text-xs text-slate-500">
                       {proj.category} · {proj.workMode} · Status: <strong className="text-blue-600 dark:text-blue-400">{proj.status}</strong>
                     </p>
-                    <h3 className="text-lg font-bold text-[#0B1221] dark:text-white mt-0.5">{proj.title}</h3>
+                    <h3 className="text-lg font-bold text-slate-950 dark:text-white mt-0.5">{proj.title}</h3>
                     <p className="text-xs text-slate-500 font-mono tabular-nums mt-1">
                       {proj.currency === 'INR' ? '₹' : '$'}{proj.budgetMin.toLocaleString()} – {proj.budgetMax.toLocaleString()}
                     </p>
@@ -245,7 +245,7 @@ export function BusinessDashboard({
                           handleFirestoreError(err, OperationType.UPDATE, `projects/${proj.id}`);
                         }
                       }}
-                      className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-xs"
+                      className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-xs"
                     >
                       <option value="Draft">Draft</option>
                       <option value="Published">Published</option>
@@ -263,23 +263,23 @@ export function BusinessDashboard({
 
       {(tab === 'applications' || tab === 'shortlisted') && (
         <div className="space-y-4">
-          <h1 className="text-2xl font-bold text-[#0B1221] dark:text-white">
+          <h1 className="text-2xl font-bold text-slate-950 dark:text-white">
             {tab === 'shortlisted' ? 'Shortlisted Freelancers' : 'Project Applications'}
           </h1>
           {(tab === 'shortlisted' ? shortlisted : proposals).length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2E] p-10 text-center text-sm text-slate-500">
+            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#10182B] p-10 text-center text-sm text-slate-500">
               {tab === 'shortlisted' ? 'No shortlisted freelancers yet.' : 'No freelancer proposals received yet.'}
             </div>
           ) : (
             <div className="space-y-4">
               {(tab === 'shortlisted' ? shortlisted : proposals).map((p) => (
-                <div key={p.id} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-6 space-y-3">
+                <div key={p.id} className="rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-6 space-y-3">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <p className="text-xs font-semibold text-blue-600 dark:text-blue-400">
                         {p.projectTitle} · Status: {p.status}
                       </p>
-                      <h3 className="text-lg font-bold text-[#0B1221] dark:text-white mt-0.5">{p.freelancerName}</h3>
+                      <h3 className="text-lg font-bold text-slate-950 dark:text-white mt-0.5">{p.freelancerName}</h3>
                     </div>
                     <div className="text-right font-mono tabular-nums">
                       <p className="text-sm font-bold">{p.currency === 'INR' ? '₹' : '$'}{p.proposedPrice.toLocaleString()}</p>
@@ -350,7 +350,7 @@ export function BusinessDashboard({
 
       {selectedFreelancer && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-          <div className="max-w-lg w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-6 space-y-3">
+          <div className="max-w-lg w-full rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-6 space-y-3">
             <div className="flex justify-between items-start">
               <div>
                 <h3 className="text-xl font-bold">{selectedFreelancer.fullName}</h3>
@@ -423,8 +423,8 @@ function PostProjectForm({ onPosted }: { onPosted: () => void }) {
   };
 
   return (
-    <div className="max-w-3xl rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-6 space-y-4">
-      <h1 className="text-xl font-bold text-[#0B1221] dark:text-white">Post a Freelance Project</h1>
+    <div className="max-w-3xl rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-6 space-y-4">
+      <h1 className="text-xl font-bold text-slate-950 dark:text-white">Post a Freelance Project</h1>
       <div>
         <label className="block text-xs font-medium mb-1">Project Title *</label>
         <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Build Restaurant Ordering Website & Menu UI" className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent text-sm" />
@@ -446,7 +446,7 @@ function PostProjectForm({ onPosted }: { onPosted: () => void }) {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div>
           <label className="block text-xs font-medium mb-1">Currency</label>
-          <select value={currency} onChange={(e) => setCurrency(e.target.value as any)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm">
+          <select value={currency} onChange={(e) => setCurrency(e.target.value as any)} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm">
             <option value="INR">INR (₹)</option>
             <option value="USD">USD ($)</option>
           </select>
@@ -465,18 +465,18 @@ function PostProjectForm({ onPosted }: { onPosted: () => void }) {
         </div>
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <select value={experienceLevel} onChange={(e) => setExperienceLevel(e.target.value as any)} className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm">
+        <select value={experienceLevel} onChange={(e) => setExperienceLevel(e.target.value as any)} className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm">
           <option value="Beginner">Beginner</option>
           <option value="Intermediate">Intermediate</option>
           <option value="Senior">Senior</option>
           <option value="Any">Any Level</option>
         </select>
-        <select value={workMode} onChange={(e) => setWorkMode(e.target.value as any)} className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm">
+        <select value={workMode} onChange={(e) => setWorkMode(e.target.value as any)} className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm">
           <option value="Remote">Remote</option>
           <option value="On-site">On-site</option>
           <option value="Hybrid">Hybrid</option>
         </select>
-        <select value={projectType} onChange={(e) => setProjectType(e.target.value as any)} className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm">
+        <select value={projectType} onChange={(e) => setProjectType(e.target.value as any)} className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm">
           <option value="Fixed Price">Fixed Price</option>
           <option value="Hourly">Hourly</option>
           <option value="Retainer">Retainer</option>
@@ -544,8 +544,8 @@ function BusinessProfileEditor({ onSaved }: { onSaved: () => Promise<void> }) {
   };
 
   return (
-    <form onSubmit={save} className="max-w-2xl rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A2E] p-6 space-y-4">
-      <h1 className="text-xl font-bold text-[#0B1221] dark:text-white">Company Profile</h1>
+    <form onSubmit={save} className="max-w-2xl rounded-2xl border border-slate-200/85 dark:border-slate-800/85 bg-white dark:bg-[#10182B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] p-6 space-y-4">
+      <h1 className="text-xl font-bold text-slate-950 dark:text-white">Company Profile</h1>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label className="block text-xs font-medium mb-1">Company Name *</label>
@@ -564,7 +564,7 @@ function BusinessProfileEditor({ onSaved }: { onSaved: () => Promise<void> }) {
         <input value={country} onChange={(e) => setCountry(e.target.value)} placeholder="Country" className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent text-sm" />
         <input value={state} onChange={(e) => setState(e.target.value)} placeholder="State" className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent text-sm" />
         <input value={city} onChange={(e) => setCity(e.target.value)} placeholder="City" className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent text-sm" />
-        <select value={size} onChange={(e) => setSize(e.target.value as any)} className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1221] text-sm">
+        <select value={size} onChange={(e) => setSize(e.target.value as any)} className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-sm">
           <option value="Solo">Solo</option>
           <option value="2-10">2-10</option>
           <option value="11-50">11-50</option>

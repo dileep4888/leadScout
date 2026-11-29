@@ -4,9 +4,29 @@ import {
   getProviderKey,
   isProviderConfigured,
   isProviderEnabled,
+  isSafePublicUrl,
   recordProviderUsage,
   sanitizeLeadId,
 } from './types.ts';
+
+function resolveOsmPhotoUrl(tags: Record<string, string>): string | undefined {
+  const direct = tags.image || tags['contact:image'];
+  if (direct) {
+    const trimmed = direct.trim();
+    if (trimmed.length <= 580 && isSafePublicUrl(trimmed)) return trimmed;
+  }
+  const commons = tags.wikimedia_commons?.trim();
+  if (commons) {
+    if (commons.startsWith('http://') || commons.startsWith('https://')) {
+      if (commons.length <= 580 && isSafePublicUrl(commons)) return commons;
+    } else if (/^File:/i.test(commons) || /\.(jpe?g|png|webp)$/i.test(commons)) {
+      const filePart = commons.replace(/^File:/i, '').trim();
+      const commonsUrl = `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(filePart)}?width=600`;
+      if (commonsUrl.length <= 580 && isSafePublicUrl(commonsUrl)) return commonsUrl;
+    }
+  }
+  return undefined;
+}
 
 let lastOsmCallMs = 0;
 
@@ -85,6 +105,7 @@ export async function searchOpenStreetMapBusinesses(params: {
       const name = row.name || row.display_name.split(',')[0] || 'Local Place';
       const lat = Number(row.lat);
       const lon = Number(row.lon);
+      const photoUrl = resolveOsmPhotoUrl(tags);
       return {
         id: sanitizeLeadId('osm', row.place_id, row.osm_id || 0),
         businessName: name.slice(0, 190),
@@ -101,6 +122,8 @@ export async function searchOpenStreetMapBusinesses(params: {
         source: 'OpenStreetMap',
         sourceUrl: `https://www.openstreetmap.org/${row.osm_type || 'node'}/${row.osm_id || row.place_id}`.slice(0, 590),
         providerId: `osm_${row.place_id}`.slice(0, 130),
+        photoUrl,
+        photos: photoUrl ? [photoUrl] : undefined,
         latitude: Number.isFinite(lat) ? lat : undefined,
         longitude: Number.isFinite(lon) ? lon : undefined,
         hasWebsite: Boolean(website),
@@ -154,6 +177,10 @@ export async function searchFoursquarePlaces(params: {
     url.searchParams.set('query', params.query || params.category);
     url.searchParams.set('near', `${params.city}, ${params.country}`);
     url.searchParams.set('limit', '10');
+    url.searchParams.set(
+      'fields',
+      'fsq_place_id,fsq_id,name,categories,location,latitude,longitude,geocodes,tel,website,photos'
+    );
     return fetch(url.toString(), {
       headers,
       signal: AbortSignal.timeout(10000),
@@ -199,12 +226,23 @@ export async function searchFoursquarePlaces(params: {
         geocodes?: { main?: { latitude?: number; longitude?: number } };
         tel?: string;
         website?: string;
+        photos?: Array<{ prefix?: string; suffix?: string }>;
       }>;
     };
     recordProviderUsage('foursquare', true, 1);
     const nowIso = new Date().toISOString();
     const leads: BusinessLead[] = (data.results || []).map((place, idx) => {
       const fsqId = place.fsq_place_id || place.fsq_id || `fsq_${idx}`;
+      const photos: string[] = [];
+      for (const ph of place.photos || []) {
+        if (ph?.prefix && ph?.suffix) {
+          const built = `${ph.prefix}600x400${ph.suffix}`;
+          if (built.length <= 580 && isSafePublicUrl(built) && !photos.includes(built)) {
+            photos.push(built);
+            if (photos.length >= 10) break;
+          }
+        }
+      }
       return {
         id: sanitizeLeadId('fsq', fsqId, idx),
         businessName: (place.name || 'Unnamed Place').slice(0, 190),
@@ -219,6 +257,8 @@ export async function searchFoursquarePlaces(params: {
         source: 'Foursquare Places',
         sourceUrl: `https://foursquare.com/v/${fsqId}`.slice(0, 590),
         providerId: fsqId.slice(0, 130),
+        photoUrl: photos[0],
+        photos: photos.length > 0 ? photos : undefined,
         latitude: place.latitude ?? place.geocodes?.main?.latitude,
         longitude: place.longitude ?? place.geocodes?.main?.longitude,
         hasWebsite: Boolean(place.website),
