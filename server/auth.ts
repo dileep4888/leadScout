@@ -3,21 +3,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { NextFunction, Request, Response } from 'express';
 
-const ADMIN_EMAILS = new Set(['sharmajisubham65@gmail.com']);
+const ADMIN_EMAILS = new Set(['dileepbairwa844@gmail.com']);
 
-let cachedProjectId = '';
 function getProjectId(): string {
-  if (cachedProjectId) return cachedProjectId;
   try {
     const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
     if (fs.existsSync(configPath)) {
       const parsed = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
-      cachedProjectId = String(parsed.projectId || '');
+      return String(parsed.projectId || '');
     }
   } catch {
     // ignore
   }
-  return cachedProjectId;
+  return '';
 }
 
 interface CertCache {

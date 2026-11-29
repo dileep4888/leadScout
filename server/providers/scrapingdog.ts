@@ -99,11 +99,25 @@ function getCountryParams(country: string): {
 }
 
 const SCRAPINGDOG_TIMEOUT_MS = 40000;
+const MAPS_TIMEOUT_MS = 30000;
 
-function formatProviderError(label: string, err: unknown, fallback: string): string {
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function mapHttpStatusMessage(label: string, status: number): string {
+  if (status === 401) return `${label}: Invalid or unauthorized API key (401).`;
+  if (status === 403) return `${label}: Access forbidden or plan quota exceeded (403).`;
+  if (status === 404) return `${label}: Endpoint or resource not found (404).`;
+  if (status === 410) return `${label}: Search result expired or unavailable (410).`;
+  if (status === 429) return `${label}: Rate limit reached (429). Please retry in a moment.`;
+  return `${label} failed with HTTP ${status}.`;
+}
+
+function formatProviderError(label: string, err: unknown, fallback: string, timeoutSeconds = 40): string {
   if (err instanceof Error) {
     if (err.name === 'TimeoutError' || err.name === 'AbortError' || /timeout|aborted/i.test(err.message)) {
-      return `${label} timed out after 40s while fetching live results. Please retry or narrow your query.`;
+      return `${label} timed out after ${timeoutSeconds}s while fetching live results. Please retry or narrow your query.`;
     }
     return err.message;
   }
@@ -256,10 +270,13 @@ export async function searchScrapingdogMaps(params: {
   url.searchParams.set('language', 'en');
 
   try {
-    const res = await fetch(url.toString(), { signal: AbortSignal.timeout(SCRAPINGDOG_TIMEOUT_MS) });
+    let res = await fetch(url.toString(), { signal: AbortSignal.timeout(MAPS_TIMEOUT_MS) });
+    if (res.status === 202) {
+      await sleep(3000);
+      res = await fetch(url.toString(), { signal: AbortSignal.timeout(MAPS_TIMEOUT_MS) });
+    }
     if (!res.ok) {
-      const text = await res.text();
-      const msg = `Google Maps Search HTTP ${res.status}: ${text.slice(0, 160)}`;
+      const msg = mapHttpStatusMessage('Google Maps Search', res.status);
       recordProviderUsage(resolvedFrom, false, 0, msg, { endpoint: 'google_maps' });
       return { configured: true, enabled: true, leads: [], error: msg };
     }
@@ -332,7 +349,7 @@ export async function searchScrapingdogMaps(params: {
 
     return { configured: true, enabled: true, leads };
   } catch (err) {
-    const msg = formatProviderError('Google Maps Search', err, 'Google Maps Search request failed');
+    const msg = formatProviderError('Google Maps Search', err, 'Google Maps Search request failed', 30);
     recordProviderUsage(resolvedFrom, false, 0, msg, { endpoint: 'google_maps' });
     return { configured: true, enabled: true, leads: [], error: msg };
   }
@@ -687,25 +704,61 @@ export async function searchGoogleJobsUnified(params: {
 
   const cred = parseCredentialFormat(rawKey);
   const trackId: ProviderId = resolvedFrom === 'google_jobs' ? 'google_jobs' : resolvedFrom;
-  const { countryCode, googleDomain } = getCountryParams(params.country);
-  const fullQuery = `${params.query} ${params.location || ''}`.trim();
+  const { countryCode } = getCountryParams(params.country);
+  const cleanLoc = (params.location || '')
+    .replace(new RegExp(`,?\\s*${params.country.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'), '')
+    .replace(/,/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const buildQueryUrl = (q: string) => {
+    const u = new URL(cred.baseUrl || 'https://api.scrapingdog.com/google_jobs');
+    u.searchParams.set('api_key', cred.apiKey);
+    u.searchParams.set('query', q.replace(/\s+/g, ' ').trim());
+    u.searchParams.set('country', countryCode);
+    return u.toString();
+  };
 
-  const url = new URL(cred.baseUrl || 'https://api.scrapingdog.com/google_jobs');
-  url.searchParams.set('api_key', cred.apiKey);
-  url.searchParams.set('query', fullQuery);
-  url.searchParams.set('country', countryCode);
-  url.searchParams.set('domain', googleDomain);
-  url.searchParams.set('language', 'en');
+  const primaryQuery = `${params.query} ${cleanLoc}`.trim();
+
+  const fetchGoogleJobs = async (q: string) => {
+    let r = await fetch(buildQueryUrl(q), { signal: AbortSignal.timeout(SCRAPINGDOG_TIMEOUT_MS) });
+    if (r.status === 202) {
+      await sleep(2500);
+      r = await fetch(buildQueryUrl(q), { signal: AbortSignal.timeout(SCRAPINGDOG_TIMEOUT_MS) });
+    }
+    return r;
+  };
 
   try {
-    const res = await fetch(url.toString(), { signal: AbortSignal.timeout(SCRAPINGDOG_TIMEOUT_MS) });
+    let res = await fetchGoogleJobs(primaryQuery);
+    if (res.status === 400 && cleanLoc) {
+      const hasJobWord = /\b(job|jobs|hiring|developer|editor|designer|manager|engineer|intern|trainer|specialist|freelance)\b/i.test(
+        params.query
+      );
+      const retryQuery = hasJobWord ? params.query.trim() : `${params.query.trim()} jobs ${cleanLoc}`.trim();
+      if (retryQuery && retryQuery.toLowerCase() !== primaryQuery.toLowerCase()) {
+        res = await fetchGoogleJobs(retryQuery);
+      }
+    }
     if (!res.ok) {
       const text = await res.text();
-      const msg = `Google Jobs HTTP ${res.status}: ${text.slice(0, 160)}`;
+      let detail = text.slice(0, 160);
+      try {
+        const parsedErr = JSON.parse(text) as { message?: string; error?: string };
+        detail = parsedErr.message || parsedErr.error || detail;
+      } catch {
+        // plain text error
+      }
+      // Scrapingdog returns HTTP 400 "Something went wrong, please try again" when Google Jobs has no listings for a narrow query.
+      if (res.status === 400 && /something went wrong/i.test(detail)) {
+        recordProviderUsage(trackId, true, 0, undefined, { endpoint: 'google_jobs:empty' });
+        return { configured: true, enabled: true, jobs: [] };
+      }
+      const msg = `Google Jobs HTTP ${res.status}: ${detail}`;
       recordProviderUsage(trackId, false, 0, msg, { endpoint: 'google_jobs' });
       return { configured: true, enabled: true, jobs: [], error: msg };
     }
-    const data = (await res.json()) as { jobs_results?: ScrapingdogJobResult[]; message?: string };
+    const data = (await res.json()) as { jobs_results?: Array<ScrapingdogJobResult | string>; message?: string };
     if (data.message && !data.jobs_results) {
       recordProviderUsage(trackId, false, 0, data.message, { endpoint: 'google_jobs' });
       return { configured: true, enabled: true, jobs: [], error: data.message };
@@ -716,7 +769,10 @@ export async function searchGoogleJobsUnified(params: {
     });
 
     const now = new Date().toISOString();
-    const raw = Array.isArray(data.jobs_results) ? data.jobs_results : [];
+    const raw = (Array.isArray(data.jobs_results) ? data.jobs_results : []).filter(
+      (item): item is ScrapingdogJobResult =>
+        Boolean(item && typeof item === 'object' && !Array.isArray(item) && (item.title || item.company_name))
+    );
 
     const jobs: JobListing[] = raw.slice(0, 20).map((job, idx) => {
       const applyLink = job.apply_options?.[0]?.link || job.source_link || job.share_link || '';
@@ -766,13 +822,18 @@ export async function searchGoogleJobsUnified(params: {
 export async function searchScrapingdogJobs(params: {
   query: string;
   country: string;
+  location?: string;
 }): Promise<{
   configured: boolean;
   enabled: boolean;
   opportunities: HiringOpportunity[];
   error?: string;
 }> {
-  const res = await searchGoogleJobsUnified({ query: params.query, country: params.country });
+  const res = await searchGoogleJobsUnified({
+    query: params.query,
+    country: params.country,
+    location: params.location,
+  });
   const opportunities: HiringOpportunity[] = res.jobs.slice(0, 15).map((j) => ({
     id: j.id,
     title: j.title,
@@ -852,13 +913,17 @@ export async function searchLinkedInJobs(params: {
   const cred = parseCredentialFormat(rawKey);
   const trackId: ProviderId = resolvedFrom === 'linkedin_jobs' ? 'linkedin_jobs' : resolvedFrom;
   const { linkedinGeoId } = getCountryParams(params.country);
+  const cleanLocation = (params.location || '')
+    .replace(new RegExp(`,?\\s*${params.country.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'), '')
+    .split(',')[0]
+    .trim();
 
   const url = new URL(cred.baseUrl || 'https://api.scrapingdog.com/linkedinjobs/');
   url.searchParams.set('api_key', cred.apiKey);
   url.searchParams.set('field', params.query);
   url.searchParams.set('geoid', linkedinGeoId);
-  if (params.location) {
-    url.searchParams.set('location', params.location);
+  if (cleanLocation) {
+    url.searchParams.set('location', cleanLocation);
   }
   url.searchParams.set('page', String(params.page ?? 1));
 

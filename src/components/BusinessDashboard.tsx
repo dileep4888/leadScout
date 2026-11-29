@@ -26,6 +26,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { safeHttpUrl } from '../lib/url';
 import type {
   FreelancerProfile,
   MarketplaceProject,
@@ -286,11 +287,16 @@ export function BusinessDashboard({
                     </div>
                   </div>
                   <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{p.coverLetter}</p>
-                  {p.portfolioLink && (
-                    <a href={p.portfolioLink} target="_blank" rel="noreferrer" className="text-xs text-blue-600 hover:underline inline-block">
-                      Portfolio: {p.portfolioLink}
-                    </a>
-                  )}
+                  {p.portfolioLink && (() => {
+                    const portfolioHref = safeHttpUrl(p.portfolioLink, { allowBareDomain: true });
+                    return portfolioHref ? (
+                      <a href={portfolioHref} target="_blank" rel="noreferrer" className="text-xs text-blue-600 hover:underline inline-block">
+                        Portfolio: {p.portfolioLink}
+                      </a>
+                    ) : (
+                      <p className="text-xs text-slate-500">Portfolio: {p.portfolioLink}</p>
+                    );
+                  })()}
                   <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-2">
                     <button
                       onClick={() => openFreelancerProfile(p.freelancerId)}
@@ -507,20 +513,27 @@ function BusinessProfileEditor({ onSaved }: { onSaved: () => Promise<void> }) {
     if (!firebaseUser) return;
     setSaving(true);
     try {
-      await setDoc(doc(db, 'businessProfiles', firebaseUser.uid), {
+      const payload = {
         uid: firebaseUser.uid,
-        companyName: companyName.trim(),
-        industry: industry.trim(),
-        description: description.trim(),
-        website: website.trim(),
-        country: country.trim(),
-        state: state.trim(),
-        city: city.trim(),
-        logoURL: businessProfile?.logoURL || firebaseUser.photoURL || '',
+        companyName: (companyName.trim() || 'Business').slice(0, 140),
+        industry: (industry.trim() || 'Services').slice(0, 100),
+        description: description.trim().slice(0, 2500),
+        website: website.trim().slice(0, 300),
+        country: (country.trim() || 'India').slice(0, 80),
+        state: state.trim().slice(0, 80),
+        city: city.trim().slice(0, 80),
+        logoURL: (businessProfile?.logoURL || firebaseUser.photoURL || '').slice(0, 500),
         size,
-        createdAt: businessProfile?.createdAt || serverTimestamp(),
         updatedAt: serverTimestamp(),
-      });
+      };
+      if (businessProfile) {
+        await updateDoc(doc(db, 'businessProfiles', firebaseUser.uid), payload);
+      } else {
+        await setDoc(doc(db, 'businessProfiles', firebaseUser.uid), {
+          ...payload,
+          createdAt: serverTimestamp(),
+        });
+      }
       await onSaved();
       toast('Company profile updated', 'success');
     } catch (err) {

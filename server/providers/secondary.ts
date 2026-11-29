@@ -148,31 +148,54 @@ export async function searchFoursquarePlaces(params: {
   }
 
   const key = getProviderKey('foursquare');
-  const url = new URL('https://api.foursquare.com/v3/places/search');
-  url.searchParams.set('query', params.query || params.category);
-  url.searchParams.set('near', `${params.city}, ${params.country}`);
-  url.searchParams.set('limit', '10');
-  url.searchParams.set('fields', 'fsq_id,name,categories,location,geocodes,tel,website');
 
-  try {
-    const res = await fetch(url.toString(), {
-      headers: {
-        Authorization: key,
-        Accept: 'application/json',
-      },
+  const queryPlacesEndpoint = async (endpointUrl: string, headers: Record<string, string>) => {
+    const url = new URL(endpointUrl);
+    url.searchParams.set('query', params.query || params.category);
+    url.searchParams.set('near', `${params.city}, ${params.country}`);
+    url.searchParams.set('limit', '10');
+    return fetch(url.toString(), {
+      headers,
       signal: AbortSignal.timeout(10000),
     });
+  };
+
+  try {
+    // Support modern Foursquare Places Service Keys first; fall back to legacy v3 only if 401/403 with fsq3 key
+    let res = await queryPlacesEndpoint('https://places-api.foursquare.com/places/search', {
+      Authorization: `Bearer ${key}`,
+      'X-Places-Api-Version': '2025-06-17',
+      Accept: 'application/json',
+    });
+    if ((res.status === 401 || res.status === 403) && key.startsWith('fsq3')) {
+      res = await queryPlacesEndpoint('https://api.foursquare.com/v3/places/search', {
+        Authorization: key,
+        Accept: 'application/json',
+      });
+    }
+
     if (!res.ok) {
-      const msg = `Foursquare HTTP ${res.status}`;
+      const text = await res.text().catch(() => '');
+      let detail = '';
+      try {
+        const parsedErr = JSON.parse(text) as { message?: string };
+        if (parsedErr.message) detail = `: ${parsedErr.message}`;
+      } catch {
+        // ignore parse failure
+      }
+      const msg = `Foursquare HTTP ${res.status}${detail}`;
       recordProviderUsage('foursquare', false, 0, msg);
       return { configured: true, enabled: true, leads: [], error: msg };
     }
     const data = (await res.json()) as {
       results?: Array<{
-        fsq_id: string;
-        name: string;
-        categories?: Array<{ name: string }>;
+        fsq_place_id?: string;
+        fsq_id?: string;
+        name?: string;
+        categories?: Array<{ name?: string }>;
         location?: { formatted_address?: string; locality?: string; region?: string };
+        latitude?: number;
+        longitude?: number;
         geocodes?: { main?: { latitude?: number; longitude?: number } };
         tel?: string;
         website?: string;
@@ -180,32 +203,35 @@ export async function searchFoursquarePlaces(params: {
     };
     recordProviderUsage('foursquare', true, 1);
     const nowIso = new Date().toISOString();
-    const leads: BusinessLead[] = (data.results || []).map((place, idx) => ({
-      id: sanitizeLeadId('fsq', place.fsq_id, idx),
-      businessName: place.name.slice(0, 190),
-      category: (place.categories?.[0]?.name || params.category).slice(0, 95),
-      location: (place.location?.locality || params.city).slice(0, 190),
-      address: place.location?.formatted_address ? place.location.formatted_address.slice(0, 390) : undefined,
-      country: params.country,
-      state: place.location?.region,
-      city: place.location?.locality || params.city,
-      website: place.website ? place.website.slice(0, 390) : undefined,
-      publicPhone: place.tel ? place.tel.slice(0, 55) : undefined,
-      source: 'Foursquare Places',
-      sourceUrl: `https://foursquare.com/v/${place.fsq_id}`.slice(0, 590),
-      providerId: place.fsq_id.slice(0, 130),
-      latitude: place.geocodes?.main?.latitude,
-      longitude: place.geocodes?.main?.longitude,
-      hasWebsite: Boolean(place.website),
-      hasInstagram: false,
-      opportunityScore: place.website ? 62 : 76,
-      confidenceScore: 80,
-      suggestedServices: params.service ? [params.service] : ['Branding & Content'],
-      aiExplanation: `Discovered via Foursquare Places API in ${params.city}.`,
-      isDemo: false,
-      status: 'active',
-      discoveredAt: nowIso,
-    }));
+    const leads: BusinessLead[] = (data.results || []).map((place, idx) => {
+      const fsqId = place.fsq_place_id || place.fsq_id || `fsq_${idx}`;
+      return {
+        id: sanitizeLeadId('fsq', fsqId, idx),
+        businessName: (place.name || 'Unnamed Place').slice(0, 190),
+        category: (place.categories?.[0]?.name || params.category).slice(0, 95),
+        location: (place.location?.locality || params.city).slice(0, 190),
+        address: place.location?.formatted_address ? place.location.formatted_address.slice(0, 390) : undefined,
+        country: params.country,
+        state: place.location?.region,
+        city: place.location?.locality || params.city,
+        website: place.website ? place.website.slice(0, 390) : undefined,
+        publicPhone: place.tel ? place.tel.slice(0, 55) : undefined,
+        source: 'Foursquare Places',
+        sourceUrl: `https://foursquare.com/v/${fsqId}`.slice(0, 590),
+        providerId: fsqId.slice(0, 130),
+        latitude: place.latitude ?? place.geocodes?.main?.latitude,
+        longitude: place.longitude ?? place.geocodes?.main?.longitude,
+        hasWebsite: Boolean(place.website),
+        hasInstagram: false,
+        opportunityScore: place.website ? 62 : 76,
+        confidenceScore: 80,
+        suggestedServices: params.service ? [params.service] : ['Branding & Content'],
+        aiExplanation: `Discovered via Foursquare Places API in ${params.city}.`,
+        isDemo: false,
+        status: 'active',
+        discoveredAt: nowIso,
+      };
+    });
     return { configured: true, enabled: true, leads };
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Foursquare request failed';
@@ -238,7 +264,15 @@ export async function verifyDomainWithHunter(domain: string): Promise<{
   try {
     const res = await fetch(url.toString(), { signal: AbortSignal.timeout(10000) });
     if (!res.ok) {
-      const msg = `Hunter.io HTTP ${res.status}`;
+      const text = await res.text().catch(() => '');
+      let detail = '';
+      try {
+        const parsedErr = JSON.parse(text) as { errors?: Array<{ details?: string }> };
+        if (parsedErr.errors?.[0]?.details) detail = `: ${parsedErr.errors[0].details}`;
+      } catch {
+        // ignore parse failure
+      }
+      const msg = `Hunter.io HTTP ${res.status}${detail}`;
       recordProviderUsage('hunter', false, 0, msg);
       return { configured: true, emails: [], error: msg };
     }
@@ -298,7 +332,16 @@ export async function searchBraveWeb(query: string): Promise<{
       signal: AbortSignal.timeout(10000),
     });
     if (!res.ok) {
-      const msg = `Brave Search HTTP ${res.status}`;
+      const text = await res.text().catch(() => '');
+      let detail = '';
+      try {
+        const parsedErr = JSON.parse(text) as { error?: { detail?: string }; message?: string };
+        const d = parsedErr.error?.detail || parsedErr.message;
+        if (d) detail = `: ${d}`;
+      } catch {
+        // ignore parse failure
+      }
+      const msg = `Brave Search HTTP ${res.status}${detail}`;
       recordProviderUsage('brave', false, 0, msg);
       return { configured: true, enabled: true, results: [], error: msg };
     }

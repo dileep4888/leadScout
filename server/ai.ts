@@ -29,7 +29,40 @@ export function getAiTelemetry(): AiTelemetryEntry[] {
   return [...aiTelemetryLog];
 }
 
-function getGeminiClient(): GoogleGenAI {
+export const PRIMARY_GEMINI_MODEL = 'gemini-4-hydrogen';
+export const FALLBACK_GEMINI_MODEL = 'gemini-3.1-flash-lite';
+
+export function sanitizeGeminiError(err: unknown, fallback = 'Gemini AI request failed'): string {
+  const raw = err instanceof Error ? err.message : fallback;
+  return raw
+    .replace(/(api_key|key)=[^&\s"']+/gi, '$1=[REDACTED]')
+    .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_KEY]')
+    .replace(/AQ\.[0-9A-Za-z_-]{15,}/g, '[REDACTED_KEY]')
+    .slice(0, 260);
+}
+
+function isTransientGeminiError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  const status = (err as any)?.status;
+  if (status === 429 || status === 503 || status === 504 || status === 502) {
+    return true;
+  }
+  return (
+    msg.includes('503') ||
+    msg.includes('429') ||
+    msg.includes('504') ||
+    msg.includes('unavailable') ||
+    msg.includes('resource_exhausted') ||
+    msg.includes('high demand') ||
+    msg.includes('overloaded') ||
+    msg.includes('timeout') ||
+    msg.includes('aborted') ||
+    msg.includes('econnreset') ||
+    msg.includes('fetch failed')
+  );
+}
+
+export function getGeminiClient(timeoutMs = 12000): GoogleGenAI {
   const apiKey = (process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
     throw new Error('GEMINI_API_KEY is not configured on the server.');
@@ -40,8 +73,68 @@ function getGeminiClient(): GoogleGenAI {
       headers: {
         'User-Agent': 'aistudio-build',
       },
+      timeout: timeoutMs,
+      retryOptions: {
+        attempts: 2,
+        initialDelay: 0.4,
+        maxDelay: 1.5,
+      },
     },
   });
+}
+
+export async function callGeminiWithFallback<T>(
+  runner: (ai: GoogleGenAI, model: string) => Promise<T>,
+  options: { timeoutMs?: number } = {}
+): Promise<{ result: T; modelUsed: string }> {
+  const timeoutMs = options.timeoutMs ?? 15000;
+  const ai = getGeminiClient(Math.min(timeoutMs, 14000));
+
+  const runWithDeadline = async (model: string): Promise<T> => {
+    return Promise.race([
+      runner(ai, model),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error(`Gemini (${model}) request timeout after ${Math.round(timeoutMs / 1000)}s`)), timeoutMs)
+      ),
+    ]);
+  };
+
+  try {
+    const result = await runWithDeadline(PRIMARY_GEMINI_MODEL);
+    return { result, modelUsed: PRIMARY_GEMINI_MODEL };
+  } catch (primaryErr) {
+    if (!isTransientGeminiError(primaryErr)) {
+      throw new Error(sanitizeGeminiError(primaryErr, 'Gemini request failed'));
+    }
+    try {
+      const result = await runWithDeadline(FALLBACK_GEMINI_MODEL);
+      return { result, modelUsed: FALLBACK_GEMINI_MODEL };
+    } catch (fallbackErr) {
+      throw new Error(sanitizeGeminiError(fallbackErr, sanitizeGeminiError(primaryErr)));
+    }
+  }
+}
+
+export async function testGeminiConnection(): Promise<boolean> {
+  if (!isProviderEnabled('gemini')) {
+    throw new Error('Gemini AI provider is disabled by admin.');
+  }
+  try {
+    const { result: response, modelUsed } = await callGeminiWithFallback(
+      (ai, model) =>
+        ai.models.generateContent({
+          model,
+          contents: 'Reply with OK.',
+        }),
+      { timeoutMs: 12000 }
+    );
+    recordProviderUsage('gemini', true, 1, undefined, { endpoint: `testGeminiConnection:${modelUsed}` });
+    return Boolean((response.text ?? '').trim());
+  } catch (err) {
+    const msg = sanitizeGeminiError(err, 'Gemini connection test failed');
+    recordProviderUsage('gemini', false, 0, msg, { endpoint: 'testGeminiConnection' });
+    throw new Error(msg);
+  }
 }
 
 export async function classifyHiringPosts(
@@ -63,7 +156,6 @@ export async function classifyHiringPosts(
   if (!isProviderEnabled('gemini')) {
     throw new Error('Gemini AI provider is disabled by admin.');
   }
-  const ai = getGeminiClient();
 
   const prompt = `You are a strict hiring-intent classifier for a freelance platform.
 Analyze each search result below and classify whether it represents genuine freelance/contract hiring or a permanent job/internship/irrelevant post.
@@ -77,45 +169,61 @@ ${JSON.stringify(items.map((it, i) => ({ index: i, title: it.title, text: it.sni
 `;
 
   try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.ARRAY,
-          items: {
-            type: Type.OBJECT,
-            properties: {
-              title: { type: Type.STRING },
-              companyName: { type: Type.STRING, nullable: true },
-              requiredService: { type: Type.STRING },
-              skillsRequired: { type: Type.ARRAY, items: { type: Type.STRING } },
-              budget: { type: Type.STRING, nullable: true },
-              location: { type: Type.STRING, nullable: true },
-              workMode: { type: Type.STRING, nullable: true },
-              deadline: { type: Type.STRING, nullable: true },
-              aiClassification: {
-                type: Type.STRING,
-                enum: [
-                  'Freelance Project',
-                  'Contract Work',
-                  'Full-Time Job',
-                  'Part-Time Job',
-                  'Internship',
-                  'Agency Requirement',
-                  'Irrelevant Content',
-                ],
+    const { result: response, modelUsed } = await callGeminiWithFallback(
+      (ai, model) =>
+        ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                classifications: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      companyName: { type: Type.STRING, nullable: true },
+                      requiredService: { type: Type.STRING },
+                      skillsRequired: { type: Type.ARRAY, items: { type: Type.STRING } },
+                      budget: { type: Type.STRING, nullable: true },
+                      location: { type: Type.STRING, nullable: true },
+                      workMode: { type: Type.STRING, nullable: true },
+                      deadline: { type: Type.STRING, nullable: true },
+                      aiClassification: {
+                        type: Type.STRING,
+                        enum: [
+                          'Freelance Project',
+                          'Contract Work',
+                          'Full-Time Job',
+                          'Part-Time Job',
+                          'Internship',
+                          'Agency Requirement',
+                          'Irrelevant Content',
+                        ],
+                      },
+                      confidenceScore: { type: Type.NUMBER },
+                    },
+                    required: ['title', 'requiredService', 'aiClassification', 'confidenceScore'],
+                  },
+                },
               },
-              confidenceScore: { type: Type.NUMBER },
+              required: ['classifications'],
             },
           },
-        },
-      },
-    });
+        }),
+      { timeoutMs: 18000 }
+    );
 
-    recordProviderUsage('gemini', true, 1, undefined, { endpoint: 'classifyHiringPosts' });
-    const parsed = JSON.parse((response.text ?? '[]').trim());
+    recordProviderUsage('gemini', true, 1, undefined, { endpoint: `classifyHiringPosts:${modelUsed}` });
+    const parsedRaw = JSON.parse((response.text ?? '{}').trim()) as unknown;
+    const parsed = Array.isArray(parsedRaw)
+      ? parsedRaw
+      : parsedRaw && typeof parsedRaw === 'object'
+        ? ((parsedRaw as any).classifications || (parsedRaw as any).items || (parsedRaw as any).results || [])
+        : [];
     const avgConf =
       Array.isArray(parsed) && parsed.length > 0
         ? Math.round(parsed.reduce((acc: number, x: any) => acc + (Number(x.confidenceScore) || 70), 0) / parsed.length)
@@ -130,7 +238,7 @@ ${JSON.stringify(items.map((it, i) => ({ index: i, title: it.title, text: it.sni
     });
     return Array.isArray(parsed) ? parsed : [];
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Gemini classification failed';
+    const msg = sanitizeGeminiError(err, 'Gemini classification failed');
     recordProviderUsage('gemini', false, 0, msg, { endpoint: 'classifyHiringPosts' });
     pushTelemetry({
       id: `ai_${Date.now()}`,
@@ -140,7 +248,7 @@ ${JSON.stringify(items.map((it, i) => ({ index: i, title: it.title, text: it.sni
       error: msg,
       timestamp: new Date().toISOString(),
     });
-    throw err;
+    throw new Error(msg);
   }
 }
 
@@ -151,7 +259,6 @@ export async function analyzeBusinessWithGemini(
   if (!isProviderEnabled('gemini')) {
     throw new Error('Gemini AI provider is disabled by admin.');
   }
-  const ai = getGeminiClient();
 
   const factsPayload = {
     businessName: lead.businessName,
@@ -188,42 +295,60 @@ ${JSON.stringify(factsPayload)}
 `;
 
   try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            onlinePresenceSummary: { type: Type.STRING },
-            contentObservations: { type: Type.STRING },
-            improvementAreas: { type: Type.ARRAY, items: { type: Type.STRING } },
-            potentialOpportunities: { type: Type.ARRAY, items: { type: Type.STRING } },
-            aiRecommendation: { type: Type.STRING },
-            opportunityScore: { type: Type.NUMBER },
-            confidenceScore: { type: Type.NUMBER },
-            scoreBreakdown: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  factor: { type: Type.STRING },
-                  points: { type: Type.NUMBER },
-                  maxPoints: { type: Type.NUMBER },
-                  evidence: { type: Type.STRING },
+    const { result: response, modelUsed } = await callGeminiWithFallback(
+      (ai, model) =>
+        ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                onlinePresenceSummary: { type: Type.STRING },
+                contentObservations: { type: Type.STRING },
+                improvementAreas: { type: Type.ARRAY, items: { type: Type.STRING } },
+                potentialOpportunities: { type: Type.ARRAY, items: { type: Type.STRING } },
+                aiRecommendation: { type: Type.STRING },
+                opportunityScore: { type: Type.NUMBER },
+                confidenceScore: { type: Type.NUMBER },
+                scoreBreakdown: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      factor: { type: Type.STRING },
+                      points: { type: Type.NUMBER },
+                      maxPoints: { type: Type.NUMBER },
+                      evidence: { type: Type.STRING },
+                    },
+                  },
                 },
+                verifiedFacts: { type: Type.ARRAY, items: { type: Type.STRING } },
+                evidence: { type: Type.ARRAY, items: { type: Type.STRING } },
               },
+              required: [
+                'onlinePresenceSummary',
+                'contentObservations',
+                'improvementAreas',
+                'potentialOpportunities',
+                'aiRecommendation',
+                'opportunityScore',
+                'confidenceScore',
+              ],
             },
-            verifiedFacts: { type: Type.ARRAY, items: { type: Type.STRING } },
-            evidence: { type: Type.ARRAY, items: { type: Type.STRING } },
           },
-        },
-      },
-    });
+        }),
+      { timeoutMs: 18000 }
+    );
 
-    recordProviderUsage('gemini', true, 1, undefined, { endpoint: 'analyzeBusinessWithGemini' });
-    const parsed = JSON.parse((response.text ?? '{}').trim());
+    recordProviderUsage('gemini', true, 1, undefined, { endpoint: `analyzeBusinessWithGemini:${modelUsed}` });
+    const rawJson = (response.text ?? '{}')
+      .trim()
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+    const parsed = JSON.parse(rawJson || '{}');
     const result: LeadAnalysis = {
       leadId: lead.id || 'unknown',
       businessName: lead.businessName || 'Business',
@@ -250,7 +375,7 @@ ${JSON.stringify(factsPayload)}
 
     return result;
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Gemini business analysis failed';
+    const msg = sanitizeGeminiError(err, 'Gemini business analysis failed');
     recordProviderUsage('gemini', false, 0, msg, { endpoint: 'analyzeBusinessWithGemini' });
     pushTelemetry({
       id: `ai_${Date.now()}`,
@@ -260,7 +385,7 @@ ${JSON.stringify(factsPayload)}
       error: msg,
       timestamp: new Date().toISOString(),
     });
-    throw err;
+    throw new Error(msg);
   }
 }
 
@@ -276,7 +401,6 @@ export async function generatePitchWithGemini(params: {
   if (!isProviderEnabled('gemini')) {
     throw new Error('Gemini AI provider is disabled by admin.');
   }
-  const ai = getGeminiClient();
 
   const prompt = `Write a personalized outreach pitch for a freelancer.
 Target Business or Opportunity: ${params.targetName}
@@ -288,15 +412,17 @@ Outreach Channel: ${params.channel}
 Tone: ${params.tone}
 
 REQUIREMENTS:
+- Return a JSON object with BOTH "subject" and "body" non-empty strings.
+- "body" MUST be a complete, ready-to-send multi-sentence message tailored to ${params.channel} (never empty, never truncated).
 - Reference at least one specific verified observation from the context above (never fabricate stats, traffic numbers, or fake claims).
 - Explain the freelancer's service clearly with a concrete value proposition.
 - Include a respectful, low-friction call to action.
-- Tailor length & formatting to ${params.channel} (e.g. concise for Instagram DM / WhatsApp, crisp subject + structured body for Email, conversational for LinkedIn).
+- Tailor length & formatting to ${params.channel} (e.g. concise for Instagram DM / WhatsApp, crisp subject + structured multi-paragraph body for Email, conversational for LinkedIn).
 - Do not sound spammy or make exaggerated guarantees.`;
 
-  try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
+  const runPitchCall = (ai: GoogleGenAI, model: string) =>
+    ai.models.generateContent({
+      model,
       contents: prompt,
       config: {
         responseMimeType: 'application/json',
@@ -306,11 +432,52 @@ REQUIREMENTS:
             subject: { type: Type.STRING },
             body: { type: Type.STRING },
           },
+          required: ['subject', 'body'],
         },
       },
     });
-    recordProviderUsage('gemini', true, 1, undefined, { endpoint: 'generatePitchWithGemini' });
-    const parsed = JSON.parse((response.text ?? '{}').trim());
+
+  const extractDraft = (rawText: string | undefined) => {
+    const cleaned = (rawText ?? '{}')
+      .trim()
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+    const parsed = JSON.parse(cleaned || '{}') as Record<string, unknown>;
+    const rawSubj = parsed.subject ?? parsed.subjectLine ?? parsed.title;
+    const rawBody =
+      parsed.body ??
+      parsed.message ??
+      parsed.messageBody ??
+      parsed.pitch ??
+      parsed.draft ??
+      parsed.content ??
+      parsed.text;
+    return {
+      subject: typeof rawSubj === 'string' && rawSubj.trim() ? rawSubj.trim() : `Idea for ${params.targetName}`,
+      body: typeof rawBody === 'string' ? rawBody.trim() : '',
+    };
+  };
+
+  try {
+    let { result: response, modelUsed } = await callGeminiWithFallback(runPitchCall, { timeoutMs: 20000 });
+    let draft = extractDraft(response.text);
+
+    if (draft.body.length < 20) {
+      const retryAi = getGeminiClient(18000);
+      const retryRes = await runPitchCall(retryAi, FALLBACK_GEMINI_MODEL);
+      const retryDraft = extractDraft(retryRes.text);
+      if (retryDraft.body.length >= 20) {
+        draft = retryDraft;
+        modelUsed = FALLBACK_GEMINI_MODEL;
+      }
+    }
+
+    if (draft.body.length < 15) {
+      throw new Error('Gemini returned an empty pitch message body. Please retry.');
+    }
+
+    recordProviderUsage('gemini', true, 1, undefined, { endpoint: `generatePitchWithGemini:${modelUsed}` });
     pushTelemetry({
       id: `ai_${Date.now()}`,
       task: 'pitch',
@@ -319,12 +486,9 @@ REQUIREMENTS:
       success: true,
       timestamp: new Date().toISOString(),
     });
-    return {
-      subject: parsed.subject || `Idea for ${params.targetName}`,
-      body: parsed.body || '',
-    };
+    return draft;
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Gemini pitch generation failed';
+    const msg = sanitizeGeminiError(err, 'Gemini pitch generation failed');
     recordProviderUsage('gemini', false, 0, msg, { endpoint: 'generatePitchWithGemini' });
     pushTelemetry({
       id: `ai_${Date.now()}`,
@@ -334,7 +498,7 @@ REQUIREMENTS:
       error: msg,
       timestamp: new Date().toISOString(),
     });
-    throw err;
+    throw new Error(msg);
   }
 }
 
@@ -369,8 +533,6 @@ export async function parseScholarshipNaturalLanguageQuery(
       intentExplanation: 'Direct search query parsed without AI expansion.',
     };
   }
-  const ai = getGeminiClient();
-
   const prompt = `Convert this natural-language scholarship search query into structured search parameters and a targeted Google Search query for official scholarship portals.
 User Query: "${naturalQuery}"
 Optional Student Profile Context: ${studentProfile ? JSON.stringify(studentProfile) : 'None provided'}
@@ -379,28 +541,32 @@ Rules:
 - Produce a clean targetedQuery suitable for Google Search (e.g. "MCA cybersecurity scholarships India official portal").`;
 
   try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            country: { type: Type.STRING },
-            state: { type: Type.STRING },
-            educationLevel: { type: Type.STRING },
-            course: { type: Type.STRING },
-            subject: { type: Type.STRING },
-            fundingType: { type: Type.STRING },
-            category: { type: Type.STRING },
-            targetedQuery: { type: Type.STRING },
-            intentExplanation: { type: Type.STRING },
+    const { result: response, modelUsed } = await callGeminiWithFallback(
+      (ai, model) =>
+        ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                country: { type: Type.STRING },
+                state: { type: Type.STRING },
+                educationLevel: { type: Type.STRING },
+                course: { type: Type.STRING },
+                subject: { type: Type.STRING },
+                fundingType: { type: Type.STRING },
+                category: { type: Type.STRING },
+                targetedQuery: { type: Type.STRING },
+                intentExplanation: { type: Type.STRING },
+              },
+            },
           },
-        },
-      },
-    });
-    recordProviderUsage('gemini', true, 1, undefined, { endpoint: 'scholarship_nlq' });
+        }),
+      { timeoutMs: 14000 }
+    );
+    recordProviderUsage('gemini', true, 1, undefined, { endpoint: `scholarship_nlq:${modelUsed}` });
     const p = JSON.parse((response.text ?? '{}').trim());
     pushTelemetry({
       id: `ai_${Date.now()}`,
@@ -422,7 +588,7 @@ Rules:
       intentExplanation: p.intentExplanation || 'Structured scholarship search parameters extracted from your query.',
     };
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'NLQ parsing failed';
+    const msg = sanitizeGeminiError(err, 'NLQ parsing failed');
     recordProviderUsage('gemini', false, 0, msg, { endpoint: 'scholarship_nlq' });
     pushTelemetry({
       id: `ai_${Date.now()}`,
@@ -457,7 +623,6 @@ export async function extractScholarshipFromPageText(params: {
   if (!isProviderEnabled('gemini')) {
     throw new Error('Gemini AI provider is disabled by admin.');
   }
-  const ai = getGeminiClient();
 
   const prompt = `Extract verified scholarship information ONLY from the fetched webpage text below.
 CRITICAL TRUTHFULNESS RULES:
@@ -473,59 +638,63 @@ ${params.pageText.slice(0, 7500)}
 `;
 
   try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            title: { type: Type.STRING },
-            provider: { type: Type.STRING },
-            description: { type: Type.STRING },
-            category: {
-              type: Type.STRING,
-              enum: [
-                'Government',
-                'Private',
-                'University',
-                'International',
-                'Fellowship & Grant',
-                'Research',
-                'Merit-based',
-                'Need-based',
-                'Minority & Category',
-              ],
+    const { result: response, modelUsed } = await callGeminiWithFallback(
+      (ai, model) =>
+        ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                title: { type: Type.STRING },
+                provider: { type: Type.STRING },
+                description: { type: Type.STRING },
+                category: {
+                  type: Type.STRING,
+                  enum: [
+                    'Government',
+                    'Private',
+                    'University',
+                    'International',
+                    'Fellowship & Grant',
+                    'Research',
+                    'Merit-based',
+                    'Need-based',
+                    'Minority & Category',
+                  ],
+                },
+                country: { type: Type.STRING },
+                state: { type: Type.STRING },
+                eligibleLocations: { type: Type.ARRAY, items: { type: Type.STRING } },
+                educationLevels: { type: Type.ARRAY, items: { type: Type.STRING } },
+                degrees: { type: Type.ARRAY, items: { type: Type.STRING } },
+                courses: { type: Type.ARRAY, items: { type: Type.STRING } },
+                subjects: { type: Type.ARRAY, items: { type: Type.STRING } },
+                academicRequirements: { type: Type.STRING },
+                financialRequirements: { type: Type.STRING },
+                otherEligibilityCriteria: { type: Type.STRING },
+                amount: { type: Type.STRING },
+                currency: { type: Type.STRING },
+                fundingType: {
+                  type: Type.STRING,
+                  enum: ['Full Funding', 'Partial Funding', 'Tuition Waiver', 'Stipend / Grant', 'Not specified'],
+                },
+                benefits: { type: Type.ARRAY, items: { type: Type.STRING } },
+                startDate: { type: Type.STRING },
+                deadline: { type: Type.STRING },
+                requiredDocuments: { type: Type.ARRAY, items: { type: Type.STRING } },
+                applicationInstructions: { type: Type.STRING },
+                status: { type: Type.STRING, enum: ['Open', 'Upcoming', 'Closed', 'Expired'] },
+                verifiedFacts: { type: Type.ARRAY, items: { type: Type.STRING } },
+              },
             },
-            country: { type: Type.STRING },
-            state: { type: Type.STRING },
-            eligibleLocations: { type: Type.ARRAY, items: { type: Type.STRING } },
-            educationLevels: { type: Type.ARRAY, items: { type: Type.STRING } },
-            degrees: { type: Type.ARRAY, items: { type: Type.STRING } },
-            courses: { type: Type.ARRAY, items: { type: Type.STRING } },
-            subjects: { type: Type.ARRAY, items: { type: Type.STRING } },
-            academicRequirements: { type: Type.STRING },
-            financialRequirements: { type: Type.STRING },
-            otherEligibilityCriteria: { type: Type.STRING },
-            amount: { type: Type.STRING },
-            currency: { type: Type.STRING },
-            fundingType: {
-              type: Type.STRING,
-              enum: ['Full Funding', 'Partial Funding', 'Tuition Waiver', 'Stipend / Grant', 'Not specified'],
-            },
-            benefits: { type: Type.ARRAY, items: { type: Type.STRING } },
-            startDate: { type: Type.STRING },
-            deadline: { type: Type.STRING },
-            requiredDocuments: { type: Type.ARRAY, items: { type: Type.STRING } },
-            applicationInstructions: { type: Type.STRING },
-            status: { type: Type.STRING, enum: ['Open', 'Upcoming', 'Closed', 'Expired'] },
-            verifiedFacts: { type: Type.ARRAY, items: { type: Type.STRING } },
           },
-        },
-      },
-    });
-    recordProviderUsage('gemini', true, 1, undefined, { endpoint: 'scholarship_extract' });
+        }),
+      { timeoutMs: 20000 }
+    );
+    recordProviderUsage('gemini', true, 1, undefined, { endpoint: `scholarship_extract:${modelUsed}` });
     const parsed = JSON.parse((response.text ?? '{}').trim());
     pushTelemetry({
       id: `ai_${Date.now()}`,
@@ -537,7 +706,7 @@ ${params.pageText.slice(0, 7500)}
     });
     return parsed;
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Scholarship extraction failed';
+    const msg = sanitizeGeminiError(err, 'Scholarship extraction failed');
     recordProviderUsage('gemini', false, 0, msg, { endpoint: 'scholarship_extract' });
     pushTelemetry({
       id: `ai_${Date.now()}`,
@@ -547,7 +716,7 @@ ${params.pageText.slice(0, 7500)}
       error: msg,
       timestamp: new Date().toISOString(),
     });
-    throw err;
+    throw new Error(msg);
   }
 }
 
@@ -558,7 +727,6 @@ export async function evaluateScholarshipEligibility(
   if (!isProviderEnabled('gemini')) {
     throw new Error('Gemini AI provider is disabled by admin.');
   }
-  const ai = getGeminiClient();
 
   const prompt = `Evaluate a student's eligibility against a scholarship strictly using the provided profile and scholarship facts.
 
@@ -597,43 +765,47 @@ ${JSON.stringify({
 `;
 
   try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            verdict: {
-              type: Type.STRING,
-              enum: ['Eligible', 'Potentially Eligible', 'Not Eligible', 'Insufficient Information'],
-            },
-            matchScore: { type: Type.NUMBER },
-            scoreBreakdown: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  factor: { type: Type.STRING },
-                  points: { type: Type.NUMBER },
-                  maxPoints: { type: Type.NUMBER },
-                  evidence: { type: Type.STRING },
+    const { result: response, modelUsed } = await callGeminiWithFallback(
+      (ai, model) =>
+        ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                verdict: {
+                  type: Type.STRING,
+                  enum: ['Eligible', 'Potentially Eligible', 'Not Eligible', 'Insufficient Information'],
                 },
+                matchScore: { type: Type.NUMBER },
+                scoreBreakdown: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      factor: { type: Type.STRING },
+                      points: { type: Type.NUMBER },
+                      maxPoints: { type: Type.NUMBER },
+                      evidence: { type: Type.STRING },
+                    },
+                  },
+                },
+                matchingCriteria: { type: Type.ARRAY, items: { type: Type.STRING } },
+                unmatchedCriteria: { type: Type.ARRAY, items: { type: Type.STRING } },
+                missingInformation: { type: Type.ARRAY, items: { type: Type.STRING } },
+                importantConditions: { type: Type.ARRAY, items: { type: Type.STRING } },
+                requiredDocuments: { type: Type.ARRAY, items: { type: Type.STRING } },
+                reason: { type: Type.STRING },
               },
             },
-            matchingCriteria: { type: Type.ARRAY, items: { type: Type.STRING } },
-            unmatchedCriteria: { type: Type.ARRAY, items: { type: Type.STRING } },
-            missingInformation: { type: Type.ARRAY, items: { type: Type.STRING } },
-            importantConditions: { type: Type.ARRAY, items: { type: Type.STRING } },
-            requiredDocuments: { type: Type.ARRAY, items: { type: Type.STRING } },
-            reason: { type: Type.STRING },
           },
-        },
-      },
-    });
+        }),
+      { timeoutMs: 18000 }
+    );
 
-    recordProviderUsage('gemini', true, 1, undefined, { endpoint: 'scholarship_eligibility' });
+    recordProviderUsage('gemini', true, 1, undefined, { endpoint: `scholarship_eligibility:${modelUsed}` });
     const parsed = JSON.parse((response.text ?? '{}').trim());
     const result: ScholarshipEligibilityResult = {
       scholarshipId: scholarship.id || 'unknown',
@@ -665,7 +837,7 @@ ${JSON.stringify({
     });
     return result;
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Scholarship eligibility check failed';
+    const msg = sanitizeGeminiError(err, 'Scholarship eligibility check failed');
     recordProviderUsage('gemini', false, 0, msg, { endpoint: 'scholarship_eligibility' });
     pushTelemetry({
       id: `ai_${Date.now()}`,
@@ -675,7 +847,7 @@ ${JSON.stringify({
       error: msg,
       timestamp: new Date().toISOString(),
     });
-    throw err;
+    throw new Error(msg);
   }
 }
 
@@ -690,7 +862,6 @@ export async function matchJobToFreelancer(
   if (!isProviderEnabled('gemini')) {
     throw new Error('Gemini AI provider is disabled by admin.');
   }
-  const ai = getGeminiClient();
 
   const prompt = `Compare this freelancer/candidate profile against the real job listing below.
 STRICT RULES:
@@ -723,27 +894,31 @@ ${JSON.stringify({
 `;
 
   try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            overallScore: { type: Type.NUMBER },
-            skillMatchScore: { type: Type.NUMBER },
-            experienceMatchScore: { type: Type.NUMBER },
-            locationCompatibility: { type: Type.STRING },
-            employmentTypeCompatibility: { type: Type.STRING },
-            matchingSkills: { type: Type.ARRAY, items: { type: Type.STRING } },
-            missingSkills: { type: Type.ARRAY, items: { type: Type.STRING } },
-            reasonsForRecommendation: { type: Type.ARRAY, items: { type: Type.STRING } },
+    const { result: response, modelUsed } = await callGeminiWithFallback(
+      (ai, model) =>
+        ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                overallScore: { type: Type.NUMBER },
+                skillMatchScore: { type: Type.NUMBER },
+                experienceMatchScore: { type: Type.NUMBER },
+                locationCompatibility: { type: Type.STRING },
+                employmentTypeCompatibility: { type: Type.STRING },
+                matchingSkills: { type: Type.ARRAY, items: { type: Type.STRING } },
+                missingSkills: { type: Type.ARRAY, items: { type: Type.STRING } },
+                reasonsForRecommendation: { type: Type.ARRAY, items: { type: Type.STRING } },
+              },
+            },
           },
-        },
-      },
-    });
-    recordProviderUsage('gemini', true, 1, undefined, { endpoint: 'job_match' });
+        }),
+      { timeoutMs: 18000 }
+    );
+    recordProviderUsage('gemini', true, 1, undefined, { endpoint: `job_match:${modelUsed}` });
     const parsed = JSON.parse((response.text ?? '{}').trim());
     const result: JobMatchAnalysis = {
       jobId: job.id || 'unknown',
@@ -767,7 +942,7 @@ ${JSON.stringify({
     });
     return result;
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Job matching failed';
+    const msg = sanitizeGeminiError(err, 'Job matching failed');
     recordProviderUsage('gemini', false, 0, msg, { endpoint: 'job_match' });
     pushTelemetry({
       id: `ai_${Date.now()}`,
@@ -777,22 +952,22 @@ ${JSON.stringify({
       error: msg,
       timestamp: new Date().toISOString(),
     });
-    throw err;
+    throw new Error(msg);
   }
 }
 
 export async function generateJobApplicationDraft(
   profile: Partial<FreelancerProfile>,
   job: Partial<JobListing>,
-  format: 'Cover Letter' | 'Freelance Proposal' | 'Recruiter Message'
+  format: 'Cover Letter' | 'Freelance Proposal' | 'Recruiter Message' | 'Short Pitch'
 ): Promise<{ subject: string; body: string }> {
   if (!isProviderEnabled('gemini')) {
     throw new Error('Gemini AI provider is disabled by admin.');
   }
-  const ai = getGeminiClient();
 
   const prompt = `Draft a tailored ${format} for the job listing below using ONLY the candidate's real profile details.
 CRITICAL TRUTHFULNESS RULES:
+- Return a JSON object with BOTH "subject" and "body" non-empty strings. "body" must be a complete, ready-to-send message (never empty).
 - NEVER fabricate prior companies, fake metrics, years of experience, or nonexistent portfolio projects.
 - Reference only skills, services, and portfolio links explicitly listed in the candidate profile below.
 
@@ -817,9 +992,9 @@ ${JSON.stringify({
 })}
 `;
 
-  try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
+  const runDraftCall = (ai: GoogleGenAI, model: string) =>
+    ai.models.generateContent({
+      model,
       contents: prompt,
       config: {
         responseMimeType: 'application/json',
@@ -829,11 +1004,52 @@ ${JSON.stringify({
             subject: { type: Type.STRING },
             body: { type: Type.STRING },
           },
+          required: ['subject', 'body'],
         },
       },
     });
-    recordProviderUsage('gemini', true, 1, undefined, { endpoint: 'job_draft' });
-    const parsed = JSON.parse((response.text ?? '{}').trim());
+
+  const extractJobDraft = (rawText: string | undefined) => {
+    const cleaned = (rawText ?? '{}')
+      .trim()
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+    const parsed = JSON.parse(cleaned || '{}') as Record<string, unknown>;
+    const rawSubj = parsed.subject ?? parsed.subjectLine ?? parsed.title;
+    const rawBody =
+      parsed.body ??
+      parsed.message ??
+      parsed.messageBody ??
+      parsed.coverLetter ??
+      parsed.draft ??
+      parsed.content ??
+      parsed.text;
+    return {
+      subject: typeof rawSubj === 'string' && rawSubj.trim() ? rawSubj.trim() : `Application: ${job.title || 'Role'}`,
+      body: typeof rawBody === 'string' ? rawBody.trim() : '',
+    };
+  };
+
+  try {
+    let { result: response, modelUsed } = await callGeminiWithFallback(runDraftCall, { timeoutMs: 20000 });
+    let draft = extractJobDraft(response.text);
+
+    if (draft.body.length < 20) {
+      const retryAi = getGeminiClient(18000);
+      const retryRes = await runDraftCall(retryAi, FALLBACK_GEMINI_MODEL);
+      const retryDraft = extractJobDraft(retryRes.text);
+      if (retryDraft.body.length >= 20) {
+        draft = retryDraft;
+        modelUsed = FALLBACK_GEMINI_MODEL;
+      }
+    }
+
+    if (draft.body.length < 15) {
+      throw new Error('Gemini returned an empty application draft body. Please retry.');
+    }
+
+    recordProviderUsage('gemini', true, 1, undefined, { endpoint: `job_draft:${modelUsed}` });
     pushTelemetry({
       id: `ai_${Date.now()}`,
       task: 'job_draft',
@@ -842,12 +1058,9 @@ ${JSON.stringify({
       success: true,
       timestamp: new Date().toISOString(),
     });
-    return {
-      subject: parsed.subject || `Application: ${job.title || 'Role'}`,
-      body: parsed.body || '',
-    };
+    return draft;
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Job draft generation failed';
+    const msg = sanitizeGeminiError(err, 'Job draft generation failed');
     recordProviderUsage('gemini', false, 0, msg, { endpoint: 'job_draft' });
     pushTelemetry({
       id: `ai_${Date.now()}`,
@@ -857,6 +1070,6 @@ ${JSON.stringify({
       error: msg,
       timestamp: new Date().toISOString(),
     });
-    throw err;
+    throw new Error(msg);
   }
 }

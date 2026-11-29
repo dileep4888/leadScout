@@ -29,6 +29,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { apiFetch } from '../lib/apiClient';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { safeHttpUrl } from '../lib/url';
 import type {
   AbuseReport,
   AiTelemetryEntry,
@@ -233,8 +234,8 @@ export function AdminDashboard({
 
   const updateDailyBudgetCap = async () => {
     const cap = Number(budgetDraft);
-    if (!Number.isFinite(cap) || cap < 10) {
-      toast('Enter a valid credit cap (>= 10)', 'error');
+    if (!Number.isFinite(cap) || cap < 50 || cap > 100000) {
+      toast('Enter a valid credit cap (50 to 100,000)', 'error');
       return;
     }
     try {
@@ -591,11 +592,14 @@ export function AdminDashboard({
                       >
                         Reject / Duplicate
                       </button>
-                      {s.officialApplicationUrl && (
-                        <a href={s.officialApplicationUrl} target="_blank" rel="noopener noreferrer" className="text-blue-600 dark:text-blue-400">
-                          <ExternalLink className="w-4 h-4" />
-                        </a>
-                      )}
+                      {(() => {
+                        const schHref = safeHttpUrl(s.officialApplicationUrl) || safeHttpUrl(s.sourceUrl);
+                        return schHref ? (
+                          <a href={schHref} target="_blank" rel="noopener noreferrer" className="text-blue-600 dark:text-blue-400">
+                            <ExternalLink className="w-4 h-4" />
+                          </a>
+                        ) : null;
+                      })()}
                     </div>
                   </div>
                 ))}

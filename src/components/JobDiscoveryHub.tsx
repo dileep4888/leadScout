@@ -28,6 +28,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { apiFetch } from '../lib/apiClient';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { safeHttpUrl } from '../lib/url';
 import type {
   JobAlert,
   JobApplication,
@@ -117,7 +118,7 @@ export function JobDiscoveryHub({
   const [selectedJob, setSelectedJob] = useState<JobListing | null>(null);
   const [matchMap, setMatchMap] = useState<Record<string, JobMatchAnalysis>>({});
   const [matchingJobId, setMatchingJobId] = useState<string | null>(null);
-  const [draftFormat, setDraftFormat] = useState<'Cover Letter' | 'Short Pitch' | 'Freelance Proposal'>('Cover Letter');
+  const [draftFormat, setDraftFormat] = useState<'Cover Letter' | 'Freelance Proposal' | 'Recruiter Message' | 'Short Pitch'>('Cover Letter');
   const [generatedDraft, setGeneratedDraft] = useState<{ subject?: string; body: string } | null>(null);
   const [draftLoading, setDraftLoading] = useState(false);
 
@@ -340,8 +341,17 @@ export function JobDiscoveryHub({
       if (tab === 'freelance' && j.employmentType !== 'Freelance' && j.employmentType !== 'Contract') return false;
       if (workMode !== 'All' && j.workMode !== workMode) return false;
       if (employmentType !== 'All' && j.employmentType !== employmentType) return false;
-      if (experienceLevel !== 'All' && !(j.experienceLevel || '').toLowerCase().includes(experienceLevel.toLowerCase())) {
-        return false;
+      if (experienceLevel !== 'All') {
+        const expHaystack = `${j.experienceLevel || ''} ${j.title}`.toLowerCase();
+        const expMatched =
+          experienceLevel === 'Entry'
+            ? /\b(entry|junior|jr\.?|associate|fresher|trainee|intern|0-2|0–2|1-2)\b/.test(expHaystack)
+            : experienceLevel === 'Intermediate'
+            ? /\b(intermediate|mid|mid-level|mid-senior|associate|2-5|2–5|3-5)\b/.test(expHaystack)
+            : experienceLevel === 'Senior'
+            ? /\b(senior|sr\.?|lead|staff|principal|architect|mid-senior|5\+|6\+|7\+)\b/.test(expHaystack)
+            : expHaystack.includes(experienceLevel.toLowerCase());
+        if (!expMatched) return false;
       }
       if (companyFilter.trim() && !j.company.toLowerCase().includes(companyFilter.trim().toLowerCase())) return false;
       if (skillFilter.trim()) {
@@ -481,14 +491,23 @@ export function JobDiscoveryHub({
                 >
                   <Bookmark className="w-3.5 h-3.5" /> Save
                 </button>
-                <a
-                  href={job.applicationUrl || job.originalUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 px-2 py-1.5 text-xs text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0"
-                >
-                  Apply Link <ExternalLink className="w-3 h-3" />
-                </a>
+                {(() => {
+                  const applyHref = safeHttpUrl(job.applicationUrl) || safeHttpUrl(job.originalUrl);
+                  return applyHref ? (
+                    <a
+                      href={applyHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 px-2 py-1.5 text-xs text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0"
+                    >
+                      Apply Link <ExternalLink className="w-3 h-3" />
+                    </a>
+                  ) : (
+                    <span className="px-2 py-1.5 text-xs text-slate-400 whitespace-nowrap shrink-0">
+                      Apply link unavailable
+                    </span>
+                  );
+                })()}
                 <button
                   onClick={() => handleReportJob(job)}
                   className="ml-auto p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
@@ -788,9 +807,16 @@ export function JobDiscoveryHub({
                   <p className="text-xs text-slate-600 dark:text-slate-300">{sj.company} · {sj.location}</p>
                   <p className="text-xs font-mono tabular-nums text-slate-500">Salary: {sj.salary}</p>
                   <div className="pt-3 flex items-center justify-between gap-2 border-t border-slate-100 dark:border-slate-800">
-                    <a href={sj.applicationUrl || sj.originalUrl} target="_blank" rel="noreferrer" className="text-xs font-semibold text-blue-600 hover:underline inline-flex items-center gap-1">
-                      Open Listing <ExternalLink className="w-3 h-3" />
-                    </a>
+                    {(() => {
+                      const savedHref = safeHttpUrl(sj.applicationUrl) || safeHttpUrl(sj.originalUrl);
+                      return savedHref ? (
+                        <a href={savedHref} target="_blank" rel="noreferrer" className="text-xs font-semibold text-blue-600 hover:underline inline-flex items-center gap-1">
+                          Open Listing <ExternalLink className="w-3 h-3" />
+                        </a>
+                      ) : (
+                        <span className="text-xs text-slate-400">Apply link unavailable</span>
+                      );
+                    })()}
                     <button
                       onClick={async () => {
                         try {
@@ -930,8 +956,12 @@ export function JobDiscoveryHub({
                     </button>
                     <button
                       onClick={async () => {
-                        await deleteDoc(doc(db, 'jobAlerts', al.id));
-                        toast('Alert removed', 'info');
+                        try {
+                          await deleteDoc(doc(db, 'jobAlerts', al.id));
+                          toast('Alert removed', 'info');
+                        } catch (err) {
+                          handleFirestoreError(err, OperationType.DELETE, `jobAlerts/${al.id}`);
+                        }
                       }}
                       className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
                     >
@@ -1017,6 +1047,7 @@ export function JobDiscoveryHub({
                     <option value="Cover Letter">Cover Letter</option>
                     <option value="Short Pitch">Short Pitch</option>
                     <option value="Freelance Proposal">Freelance Proposal</option>
+                    <option value="Recruiter Message">Recruiter Message</option>
                   </select>
                   <button
                     onClick={() => handleGenerateDraft(selectedJob)}
@@ -1060,14 +1091,19 @@ export function JobDiscoveryHub({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-              <a
-                href={selectedJob.applicationUrl || selectedJob.originalUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
-              >
-                Open Official Apply Link <ExternalLink className="w-3.5 h-3.5" />
-              </a>
+              {(() => {
+                const modalApplyHref = safeHttpUrl(selectedJob.applicationUrl) || safeHttpUrl(selectedJob.originalUrl);
+                return modalApplyHref ? (
+                  <a
+                    href={modalApplyHref}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+                  >
+                    Open Official Apply Link <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                ) : null;
+              })()}
               <button
                 onClick={() => handleTrackApplication(selectedJob)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer"

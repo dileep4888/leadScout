@@ -22,6 +22,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { apiFetch } from '../lib/apiClient';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { safeDocId } from '../lib/url';
 import type {
   BusinessLead,
   LeadAnalysis,
@@ -47,7 +48,10 @@ export function BusinessExplorerView({
     e.preventDefault();
     setLoading(true);
     try {
-      const data = await apiFetch<{ leads: BusinessLead[] }>('/api/discovery/businesses', {
+      const data = await apiFetch<{
+        leads: BusinessLead[];
+        providers?: Array<{ provider: string; configured: boolean; enabled: boolean; error?: string }>;
+      }>('/api/discovery/businesses', {
         method: 'POST',
         body: JSON.stringify({
           query: search || 'Business',
@@ -63,7 +67,15 @@ export function BusinessExplorerView({
         setLeads(data.leads);
         toast(`Plotted ${data.leads.length} businesses in ${city}`, 'success');
       } else {
-        toast('No live coordinates returned for this query', 'info');
+        const errMsg = (data.providers || [])
+          .filter((p) => p.error)
+          .map((p) => `${p.provider}: ${p.error}`)
+          .join(' | ');
+        toast(
+          errMsg ? 'Explorer search returned provider warnings' : 'No live coordinates returned for this query',
+          errMsg ? 'error' : 'info',
+          errMsg || undefined
+        );
       }
     } catch (err) {
       toast('Explorer search failed', 'error', err instanceof Error ? err.message : undefined);
@@ -208,18 +220,22 @@ export function AiLeadAnalyzerView({
       setAnalysis(res.analysis);
       if (firebaseUser) {
         try {
+          const cleanList = (arr: unknown) =>
+            Array.isArray(arr)
+              ? arr.map((x) => String(x).trim().slice(0, 300)).filter(Boolean).slice(0, 12)
+              : [];
           await addDoc(collection(db, 'leadAnalyses'), {
             ownerId: firebaseUser.uid,
-            leadId: leadToAnalyze.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120),
-            businessName: res.analysis.businessName,
-            onlinePresenceSummary: res.analysis.onlinePresenceSummary,
-            contentObservations: res.analysis.contentObservations,
-            improvementAreas: res.analysis.improvementAreas.slice(0, 10),
-            potentialOpportunities: res.analysis.potentialOpportunities.slice(0, 10),
-            aiRecommendation: res.analysis.aiRecommendation,
-            opportunityScore: res.analysis.opportunityScore,
-            confidenceScore: res.analysis.confidenceScore,
-            evidence: res.analysis.evidence.slice(0, 10),
+            leadId: safeDocId(leadToAnalyze.id, 'lead'),
+            businessName: (res.analysis.businessName || leadToAnalyze.businessName || 'Business').trim().slice(0, 200),
+            onlinePresenceSummary: (res.analysis.onlinePresenceSummary || 'Public presence analyzed.').trim().slice(0, 2000),
+            contentObservations: (res.analysis.contentObservations || '').trim().slice(0, 2000),
+            improvementAreas: cleanList(res.analysis.improvementAreas),
+            potentialOpportunities: cleanList(res.analysis.potentialOpportunities),
+            aiRecommendation: (res.analysis.aiRecommendation || 'Review suggested outreach options.').trim().slice(0, 2000),
+            opportunityScore: Math.min(100, Math.max(0, Number(res.analysis.opportunityScore) || 0)),
+            confidenceScore: Math.min(100, Math.max(0, Number(res.analysis.confidenceScore) || 0)),
+            evidence: cleanList(res.analysis.evidence),
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
@@ -265,9 +281,9 @@ export function AiLeadAnalyzerView({
       await addDoc(collection(db, 'abuseReports'), {
         reporterId: firebaseUser.uid,
         targetType: 'lead',
-        targetId: selectedLead.id,
+        targetId: safeDocId(selectedLead.id, 'lead'),
         reason: 'Inaccurate AI analysis or lead facts',
-        details: `Lead: ${selectedLead.businessName}`,
+        details: `Lead: ${selectedLead.businessName}`.slice(0, 1450),
         status: 'open',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -564,7 +580,11 @@ export function AiPitchGeneratorView({
       });
       setSubject(res.subject || '');
       setBody(res.body || '');
-      toast('Personalized pitch drafted', 'success');
+      if (res.body && res.body.trim()) {
+        toast('Personalized pitch drafted', 'success');
+      } else {
+        toast('Pitch body was empty', 'error', 'Please click Regenerate to draft the full message body.');
+      }
     } catch (err) {
       toast('Pitch generation failed', 'error', err instanceof Error ? err.message : undefined);
     } finally {
@@ -585,12 +605,12 @@ export function AiPitchGeneratorView({
     try {
       await addDoc(collection(db, 'pitchDrafts'), {
         ownerId: firebaseUser.uid,
-        targetName: targetName.trim(),
+        targetName: (targetName.trim() || 'Prospect').slice(0, 200),
         channel,
         tone,
-        subject: subject.trim(),
-        body: body.trim(),
-        serviceOffered: service.trim(),
+        subject: subject.trim().slice(0, 240),
+        body: body.trim().slice(0, 4000),
+        serviceOffered: service.trim().slice(0, 120),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });

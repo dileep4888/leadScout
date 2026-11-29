@@ -226,6 +226,8 @@ let globalDailyEstimatedBudgetCap = 2500;
 export function getApiBudgetConfig(): {
   dailyEstimatedCreditCap: number;
   totalEstimatedCreditsUsed: number;
+  totalEstimatedCreditsToday: number;
+  capReached: boolean;
 } {
   const totalEstimatedCreditsUsed = Object.values(providerStates).reduce(
     (sum, p) => sum + p.estimatedCreditsConsumed,
@@ -234,6 +236,8 @@ export function getApiBudgetConfig(): {
   return {
     dailyEstimatedCreditCap: globalDailyEstimatedBudgetCap,
     totalEstimatedCreditsUsed,
+    totalEstimatedCreditsToday: totalEstimatedCreditsUsed,
+    capReached: totalEstimatedCreditsUsed >= globalDailyEstimatedBudgetCap,
   };
 }
 

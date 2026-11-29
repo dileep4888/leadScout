@@ -19,6 +19,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { apiFetch } from '../lib/apiClient';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { safeHttpUrl } from '../lib/url';
 import type { BusinessLead, HiringOpportunity } from '../types/domain';
 import { LeafletMap } from './LeafletMap';
 
@@ -109,7 +110,9 @@ export function DiscoverLeadsView({
   const [loading, setLoading] = useState(false);
   const [enrichingPlaceId, setEnrichingPlaceId] = useState<string | null>(null);
   const [leads, setLeads] = useState<BusinessLead[]>([]);
-  const [providerAlerts, setProviderAlerts] = useState<Array<{ provider: string; configured: boolean; enabled: boolean; error?: string }>>([]);
+  const [providerAlerts, setProviderAlerts] = useState<
+    Array<{ provider: string; configured: boolean; enabled: boolean; optional?: boolean; error?: string }>
+  >([]);
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
   const [selectedLead, setSelectedLead] = useState<BusinessLead | null>(null);
   const [searchHistory, setSearchHistory] = useState<string[]>([]);
@@ -149,7 +152,13 @@ export function DiscoverLeadsView({
         leads: BusinessLead[];
         duplicatesRemoved: number;
         flaggedCount: number;
-        providers: Array<{ provider: string; configured: boolean; enabled: boolean; error?: string }>;
+        providers: Array<{
+          provider: string;
+          configured: boolean;
+          enabled: boolean;
+          optional?: boolean;
+          error?: string;
+        }>;
       }>('/api/discovery/businesses', {
         method: 'POST',
         body: JSON.stringify({
@@ -270,12 +279,14 @@ export function DiscoverLeadsView({
     try {
       const res = await apiFetch<{
         configured: boolean;
-        enriched: boolean;
+        enabled?: boolean;
+        cached?: boolean;
+        enriched: Partial<BusinessLead> | null;
         error?: string;
-        details?: Partial<BusinessLead>;
       }>('/api/discovery/places-enrich', {
         method: 'POST',
         body: JSON.stringify({
+          leadId: lead.id,
           providerId: lead.providerId,
           dataId: lead.dataId,
           businessName: lead.businessName,
@@ -287,26 +298,38 @@ export function DiscoverLeadsView({
         toast('Google Maps Places API not configured', 'info', 'Configure GOOGLE_MAPS_PLACES_API in server secrets or Admin Data Sources.');
         return;
       }
-      if (!res.enriched || !res.details) {
-        toast('Places enrichment returned no additional fields', 'info', res.error);
+      if (!res.enriched) {
+        toast(
+          res.error ? 'Places enrichment failed' : 'Places enrichment returned no additional fields',
+          res.error ? 'error' : 'info',
+          res.error
+        );
         return;
       }
+      const details = res.enriched;
       const mergeLead = (item: BusinessLead): BusinessLead => ({
         ...item,
-        address: res.details?.address || item.address,
-        website: res.details?.website || item.website,
-        hasWebsite: Boolean(res.details?.website || item.website),
-        publicPhone: res.details?.publicPhone || item.publicPhone,
-        rating: res.details?.rating ?? item.rating,
-        reviewCount: res.details?.reviewCount ?? item.reviewCount,
-        openingHours: res.details?.openingHours?.length ? res.details.openingHours : item.openingHours,
-        sourceUrl: res.details?.sourceUrl || item.sourceUrl,
+        address: details.address || item.address,
+        website: details.website || item.website,
+        hasWebsite: Boolean(details.website || item.website),
+        publicPhone: details.publicPhone || item.publicPhone,
+        rating: details.rating ?? item.rating,
+        reviewCount: details.reviewCount ?? item.reviewCount,
+        openingHours: details.openingHours?.length ? details.openingHours : item.openingHours,
+        sourceUrl: details.sourceUrl || item.sourceUrl,
+        latitude: details.latitude ?? item.latitude,
+        longitude: details.longitude ?? item.longitude,
         placesEnriched: true,
-        placesEnrichedAt: res.details?.placesEnrichedAt || new Date().toISOString(),
+        placesEnrichedAt: details.placesEnrichedAt || new Date().toISOString(),
       });
       setLeads((prev) => prev.map((l) => (l.id === lead.id ? mergeLead(l) : l)));
       setSelectedLead((prev) => (prev && prev.id === lead.id ? mergeLead(prev) : prev));
-      toast('Business record enriched with verified Places details', 'success');
+      toast(
+        res.cached
+          ? 'Business record enriched from Places cache'
+          : 'Business record enriched with verified Places details',
+        'success'
+      );
     } catch (err) {
       toast('Places enrichment failed', 'error', err instanceof Error ? err.message : undefined);
     } finally {
@@ -333,7 +356,11 @@ export function DiscoverLeadsView({
         return;
       }
       if (res.emails.length === 0) {
-        toast('No verified public emails returned by Hunter.io', 'info');
+        toast(
+          res.error ? 'Email enrichment failed' : 'No verified public emails returned by Hunter.io',
+          res.error ? 'error' : 'info',
+          res.error
+        );
         return;
       }
       const best = res.emails[0];
@@ -601,11 +628,21 @@ export function DiscoverLeadsView({
       </form>
 
       {/* Honest Provider Status Alerts */}
-      {providerAlerts.some((p) => !p.configured || p.error) && (
-        <div className="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 p-4 space-y-2">
-          {providerAlerts
-            .filter((p) => !p.configured || p.error)
-            .map((p) => (
+      {(() => {
+        const primaryHealthy = providerAlerts.some(
+          (p) => !p.optional && p.configured && p.enabled && !p.error
+        );
+        const visibleBizAlerts = providerAlerts.filter((p) => {
+          if (!p.configured || p.error) {
+            if (p.optional && (primaryHealthy || leads.length > 0)) return false;
+            return true;
+          }
+          return false;
+        });
+        if (visibleBizAlerts.length === 0) return null;
+        return (
+          <div className="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 p-4 space-y-2">
+            {visibleBizAlerts.map((p) => (
               <div key={p.provider} className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200">
                 <span className="flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
@@ -630,8 +667,9 @@ export function DiscoverLeadsView({
                 </div>
               </div>
             ))}
-        </div>
-      )}
+          </div>
+        );
+      })()}
 
       {/* Loading / Empty / Results */}
       {loading ? (
@@ -688,13 +726,17 @@ export function DiscoverLeadsView({
                 <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                   <span>
                     Website:{' '}
-                    {lead.website ? (
-                      <a href={lead.website} target="_blank" rel="noreferrer" className="text-blue-600 dark:text-blue-400 hover:underline">
-                        {lead.website}
-                      </a>
-                    ) : (
-                      'Not available'
-                    )}
+                    {(() => {
+                      const websiteHref = safeHttpUrl(lead.website, { allowBareDomain: true });
+                      if (websiteHref) {
+                        return (
+                          <a href={websiteHref} target="_blank" rel="noreferrer" className="text-blue-600 dark:text-blue-400 hover:underline">
+                            {lead.website}
+                          </a>
+                        );
+                      }
+                      return lead.website && lead.website.toLowerCase() !== 'not available' ? lead.website : 'Not available';
+                    })()}
                   </span>
                   <span className="font-mono tabular-nums">Phone: {lead.publicPhone || 'Not available'}</span>
                   {lead.publicEmail && (
@@ -782,16 +824,19 @@ export function DiscoverLeadsView({
                     Find Email
                   </button>
                 )}
-                {lead.sourceUrl && (
-                  <a
-                    href={lead.sourceUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 px-2 py-1.5 text-xs text-slate-500 hover:text-slate-900 dark:hover:text-white whitespace-nowrap shrink-0"
-                  >
-                    Source <ExternalLink className="w-3 h-3" />
-                  </a>
-                )}
+                {(() => {
+                  const sourceHref = safeHttpUrl(lead.sourceUrl);
+                  return sourceHref ? (
+                    <a
+                      href={sourceHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 px-2 py-1.5 text-xs text-slate-500 hover:text-slate-900 dark:hover:text-white whitespace-nowrap shrink-0"
+                    >
+                      Source <ExternalLink className="w-3 h-3" />
+                    </a>
+                  ) : null;
+                })()}
                 <button
                   onClick={() => handleReportLead(lead)}
                   className="ml-auto p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
@@ -888,7 +933,9 @@ export function HiringOpportunitiesView({
   const [filterClass, setFilterClass] = useState('All');
   const [loading, setLoading] = useState(false);
   const [opportunities, setOpportunities] = useState<HiringOpportunity[]>([]);
-  const [providerAlerts, setProviderAlerts] = useState<Array<{ provider: string; configured: boolean; enabled: boolean; error?: string }>>([]);
+  const [providerAlerts, setProviderAlerts] = useState<
+    Array<{ provider: string; configured: boolean; enabled: boolean; optional?: boolean; error?: string }>
+  >([]);
 
   const presetKeywords = [
     'Looking for a freelance video editor',
@@ -898,8 +945,12 @@ export function HiringOpportunitiesView({
     'Looking for a social media manager',
   ];
 
-  const runSearch = async (e?: React.FormEvent) => {
+  const runSearch = async (e?: React.FormEvent, overrideKeywords?: string) => {
     if (e) e.preventDefault();
+    const activeKeywords = overrideKeywords ?? keywords;
+    if (overrideKeywords !== undefined) {
+      setKeywords(overrideKeywords);
+    }
     if (demoMode) {
       setOpportunities(DEMO_HIRING_OPPORTUNITIES);
       setProviderAlerts([]);
@@ -911,17 +962,28 @@ export function HiringOpportunitiesView({
     try {
       const data = await apiFetch<{
         opportunities: HiringOpportunity[];
-        providers: Array<{ provider: string; configured: boolean; enabled: boolean; error?: string }>;
+        providers: Array<{
+          provider: string;
+          configured: boolean;
+          enabled: boolean;
+          optional?: boolean;
+          error?: string;
+        }>;
       }>('/api/discovery/opportunities', {
         method: 'POST',
-        body: JSON.stringify({ keywords, location, country, classifyWithAi: true }),
+        body: JSON.stringify({ keywords: activeKeywords, location, country, classifyWithAi: true }),
       });
-      setOpportunities(data.opportunities || []);
+      const returned = data.opportunities || [];
+      setOpportunities(returned);
       setProviderAlerts(data.providers || []);
-      if (data.opportunities?.length > 0) {
-        toast(`Classified ${data.opportunities.length} hiring opportunities`, 'success');
+      const relevantCount = returned.filter((o) => o.aiClassification !== 'Irrelevant Content').length;
+      if (relevantCount > 0) {
+        if (filterClass === 'Irrelevant Content') setFilterClass('All');
+        toast(`Detected ${relevantCount} hiring ${relevantCount === 1 ? 'opportunity' : 'opportunities'}`, 'success');
+      } else if (returned.length > 0) {
+        toast('Only non-hiring results matched', 'info', 'Try a role or service keyword like "gym trainer" or "gym social media manager".');
       } else {
-        toast('No live listings returned', 'info', 'Verify Scrapingdog configuration or switch to Sample Demo Mode.');
+        toast('No live listings returned', 'info', 'Try broader hiring keywords or switch to Sample Demo Mode.');
       }
     } catch (err) {
       toast('Opportunity search failed', 'error', err instanceof Error ? err.message : undefined);
@@ -974,8 +1036,36 @@ export function HiringOpportunitiesView({
     }
   };
 
-  const classifications = ['All', 'Freelance Project', 'Contract Work', 'Full-Time Job', 'Part-Time Job', 'Internship', 'Agency Requirement'];
-  const visible = opportunities.filter((o) => filterClass === 'All' || o.aiClassification === filterClass);
+  const relevantOpportunities = opportunities.filter((o) => o.aiClassification !== 'Irrelevant Content');
+  const irrelevantCount = opportunities.length - relevantOpportunities.length;
+  const classifications = [
+    'All',
+    'Freelance Project',
+    'Contract Work',
+    'Full-Time Job',
+    'Part-Time Job',
+    'Internship',
+    'Agency Requirement',
+    ...(irrelevantCount > 0 ? ['Irrelevant Content'] : []),
+  ];
+  const visible =
+    filterClass === 'All'
+      ? relevantOpportunities
+      : opportunities.filter((o) => o.aiClassification === filterClass);
+
+  const primaryProviderHealthy = providerAlerts.some(
+    (p) => !p.optional && p.configured && p.enabled && !p.error
+  );
+  const visibleAlerts = providerAlerts.filter((p) => {
+    if (!p.configured || p.error) {
+      // Hide optional supplementary provider token/status noise when primary providers are working
+      if (p.optional && (primaryProviderHealthy || opportunities.length > 0)) {
+        return false;
+      }
+      return true;
+    }
+    return false;
+  });
 
   return (
     <div className="space-y-6">
@@ -1058,48 +1148,72 @@ export function HiringOpportunitiesView({
                 filterClass === c ? 'bg-white dark:bg-[#0B1221] text-slate-900 dark:text-white' : 'text-slate-500'
               }`}
             >
-              {c}
+              {c === 'Irrelevant Content' ? `Filtered Out (${irrelevantCount})` : c}
             </button>
           ))}
         </div>
       </form>
 
-      {providerAlerts.some((p) => !p.configured || p.error) && (
+      {visibleAlerts.length > 0 && (
         <div className="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 p-4 space-y-2">
-          {providerAlerts
-            .filter((p) => !p.configured || p.error)
-            .map((p) => (
-              <div key={p.provider} className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200">
-                <span><strong>{p.provider}:</strong> {p.error}</span>
-                <div className="flex items-center gap-3">
-                  {isAdmin && onSwitchToAdminProviders && (
-                    <button onClick={onSwitchToAdminProviders} className="font-semibold underline cursor-pointer">
-                      Admin Provider Setup
-                    </button>
-                  )}
-                  <button
-                    onClick={() => {
-                      setDemoMode(true);
-                      setOpportunities(DEMO_HIRING_OPPORTUNITIES);
-                      setProviderAlerts([]);
-                    }}
-                    className="font-semibold underline cursor-pointer"
-                  >
-                    Use Sample Demo Data
+          {visibleAlerts.map((p) => (
+            <div key={p.provider} className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200">
+              <span><strong>{p.provider}:</strong> {p.error || 'Provider not configured.'}</span>
+              <div className="flex items-center gap-3">
+                {isAdmin && onSwitchToAdminProviders && (
+                  <button onClick={onSwitchToAdminProviders} className="font-semibold underline cursor-pointer">
+                    Admin Provider Setup
                   </button>
-                </div>
+                )}
+                <button
+                  onClick={() => {
+                    setDemoMode(true);
+                    setOpportunities(DEMO_HIRING_OPPORTUNITIES);
+                    setProviderAlerts([]);
+                  }}
+                  className="font-semibold underline cursor-pointer"
+                >
+                  Use Sample Demo Data
+                </button>
               </div>
-            ))}
+            </div>
+          ))}
         </div>
       )}
 
       {visible.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2E] p-10 text-center">
+        <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111A2E] p-10 text-center space-y-3">
           <Briefcase className="w-8 h-8 text-slate-400 mx-auto" />
-          <h3 className="mt-3 text-base font-semibold text-slate-900 dark:text-white">No Hiring Posts Loaded</h3>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Run a search above or toggle Sample Demo Mode to inspect AI hiring classification.
+          <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+            {opportunities.length > 0 && irrelevantCount > 0 && filterClass === 'All'
+              ? `No Explicit Hiring Posts Found (${irrelevantCount} Non-Hiring ${irrelevantCount === 1 ? 'Result' : 'Results'} Filtered Out)`
+              : 'No Hiring Posts Loaded'}
+          </h3>
+          <p className="text-sm text-slate-500 dark:text-slate-400 max-w-lg mx-auto">
+            {opportunities.length > 0 && irrelevantCount > 0 && filterClass === 'All'
+              ? `Results returned for "${keywords}" were promotional or non-hiring pages. Try specifying the role or freelance service you want to offer.`
+              : 'Run a search above or toggle Sample Demo Mode to inspect AI hiring classification.'}
           </p>
+          {opportunities.length > 0 && irrelevantCount > 0 && filterClass === 'All' && (
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              {keywords.trim() && (
+                <button
+                  type="button"
+                  onClick={() => runSearch(undefined, `${keywords.trim()} social media manager`)}
+                  className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold cursor-pointer"
+                >
+                  Search &ldquo;{keywords.trim()} social media manager&rdquo;
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setFilterClass('Irrelevant Content')}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                Show {irrelevantCount} Filtered Result{irrelevantCount === 1 ? '' : 's'}
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <div className="space-y-4">
@@ -1152,14 +1266,19 @@ export function HiringOpportunitiesView({
                 >
                   Add to CRM
                 </button>
-                <a
-                  href={op.sourceUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs text-blue-600 dark:text-blue-400 hover:underline"
-                >
-                  Original Listing <ExternalLink className="w-3.5 h-3.5" />
-                </a>
+                {(() => {
+                  const opHref = safeHttpUrl(op.sourceUrl);
+                  return opHref ? (
+                    <a
+                      href={opHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 text-xs text-blue-600 dark:text-blue-400 hover:underline"
+                    >
+                      Original Listing <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  ) : null;
+                })()}
                 <button
                   onClick={() => handleReportOpportunity(op)}
                   className="ml-auto p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"

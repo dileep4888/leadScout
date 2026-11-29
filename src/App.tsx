@@ -53,11 +53,12 @@ import {
 import { MessagingPanel } from './components/MessagingPanel';
 import { BusinessDashboard } from './components/BusinessDashboard';
 import { AdminDashboard } from './components/AdminDashboard';
+import { LeadScoutApp } from './leadscout/LeadScoutApp';
 import type { BusinessLead } from './types/domain';
 
 function AppRouter() {
   const { firebaseUser, account, isAdmin, loading, needsOnboarding } = useAuth();
-  const [surface, setSurface] = useState<'public' | 'dashboard'>('public');
+  const [surface, setSurface] = useState<'public' | 'dashboard' | 'leadscout'>('public');
   const [publicPage, setPublicPage] = useState<PublicPageRoute>('home');
   const [authModal, setAuthModal] = useState<{
     open: boolean;
@@ -76,6 +77,10 @@ function AppRouter() {
 
   const [adminViewMode, setAdminViewMode] = useState(false);
   const [adminInitialTab, setAdminInitialTab] = useState('overview');
+
+  if (surface === 'leadscout') {
+    return <LeadScoutApp onBack={() => setSurface('public')} />;
+  }
 
   if (loading) {
     return (
@@ -343,6 +348,20 @@ function AppRouter() {
         onOpenAuth={(mode) => setAuthModal({ open: true, mode, role: 'freelancer' })}
         onEnterDashboard={() => setSurface('dashboard')}
       />
+      <div className="border-b border-blue-100 dark:border-slate-800 bg-blue-50/70 dark:bg-[#0F172A]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex items-center justify-between gap-3 text-xs sm:text-sm">
+          <span className="text-slate-700 dark:text-slate-300 truncate">
+            India Hinglish Lead Finder (no sign-in required)
+          </span>
+          <button
+            type="button"
+            onClick={() => setSurface('leadscout')}
+            className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+          >
+            Open LeadScout
+          </button>
+        </div>
+      </div>
       <main className="flex-1">
         <PublicPages
           page={publicPage}

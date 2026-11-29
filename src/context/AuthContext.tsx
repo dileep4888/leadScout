@@ -257,29 +257,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     if (role === 'freelancer') {
-      const profilePayload: FreelancerProfile = {
+      const fRef = doc(db, 'freelancerProfiles', firebaseUser.uid);
+      const fSnap = await getDoc(fRef);
+      const baseFreelancer = {
         uid: firebaseUser.uid,
         fullName: String(details.fullName || firebaseUser.displayName || 'Freelancer').slice(0, 115),
-        photoURL: firebaseUser.photoURL || '',
-        headline: String(details.headline || 'Independent Freelance Specialist').slice(0, 195),
+        photoURL: (firebaseUser.photoURL || '').slice(0, 490),
+        headline: String(details.headline || 'Independent Freelance Specialist').slice(0, 175),
         description: String(details.description || '').slice(0, 2000),
         skills: Array.isArray(details.skills) ? details.skills.slice(0, 24) : ['Social Media', 'Strategy'],
         services: Array.isArray(details.services) ? details.services.slice(0, 16) : ['Social Media Management'],
         experienceLevel: details.experienceLevel || 'Intermediate',
         portfolioLinks: Array.isArray(details.portfolioLinks) ? details.portfolioLinks.slice(0, 10) : [],
         website: String(details.website || '').slice(0, 290),
-        country: String(details.country || 'India').slice(0, 95),
-        state: String(details.state || 'Rajasthan').slice(0, 95),
-        city: String(details.city || 'Jaipur').slice(0, 95),
+        country: String(details.country || 'India').slice(0, 75),
+        state: String(details.state || 'Rajasthan').slice(0, 75),
+        city: String(details.city || 'Jaipur').slice(0, 75),
         workPreference: details.workPreference || 'Remote',
         minBudget: Number(details.minBudget) || 5000,
         preferredIndustries: Array.isArray(details.preferredIndustries) ? details.preferredIndustries.slice(0, 16) : ['Restaurants', 'Startups'],
-        createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
-      await setDoc(doc(db, 'freelancerProfiles', firebaseUser.uid), profilePayload);
+      if (fSnap.exists()) {
+        await updateDoc(fRef, baseFreelancer);
+      } else {
+        await setDoc(fRef, { ...baseFreelancer, createdAt: serverTimestamp() } as FreelancerProfile);
+      }
     } else if (role === 'student') {
-      const studentPayload: StudentProfile = {
+      const sRef = doc(db, 'studentProfiles', firebaseUser.uid);
+      const sSnap = await getDoc(sRef);
+      const baseStudent = {
         uid: firebaseUser.uid,
         fullName: String(details.fullName || firebaseUser.displayName || 'Student').trim().slice(0, 115) || 'Student',
         photoURL: (firebaseUser.photoURL || '').slice(0, 490),
@@ -296,26 +303,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         incomeRange: String(details.incomeRange || 'Prefer not to say').trim().slice(0, 75),
         interests: Array.isArray(details.interests) ? details.interests.slice(0, 16) : ['Merit-based', 'Government'],
         preferredFunding: details.preferredFunding || 'Any',
-        createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
-      await setDoc(doc(db, 'studentProfiles', firebaseUser.uid), studentPayload);
+      if (sSnap.exists()) {
+        await updateDoc(sRef, baseStudent);
+      } else {
+        await setDoc(sRef, { ...baseStudent, createdAt: serverTimestamp() } as StudentProfile);
+      }
     } else {
-      const bizPayload: BusinessProfile = {
+      const bRef = doc(db, 'businessProfiles', firebaseUser.uid);
+      const bSnap = await getDoc(bRef);
+      const baseBusiness = {
         uid: firebaseUser.uid,
-        companyName: String(details.companyName || 'My Business').slice(0, 155),
-        industry: String(details.industry || 'Services').slice(0, 115),
+        companyName: String(details.companyName || 'My Business').slice(0, 135),
+        industry: String(details.industry || 'Services').slice(0, 95),
         description: String(details.description || '').slice(0, 2000),
         website: String(details.website || '').slice(0, 290),
-        country: String(details.country || 'India').slice(0, 95),
-        state: String(details.state || 'Rajasthan').slice(0, 95),
-        city: String(details.city || 'Jaipur').slice(0, 95),
-        logoURL: firebaseUser.photoURL || '',
+        country: String(details.country || 'India').slice(0, 75),
+        state: String(details.state || 'Rajasthan').slice(0, 75),
+        city: String(details.city || 'Jaipur').slice(0, 75),
+        logoURL: (firebaseUser.photoURL || '').slice(0, 490),
         size: details.size || '2-10',
-        createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
-      await setDoc(doc(db, 'businessProfiles', firebaseUser.uid), bizPayload);
+      if (bSnap.exists()) {
+        await updateDoc(bRef, baseBusiness);
+      } else {
+        await setDoc(bRef, { ...baseBusiness, createdAt: serverTimestamp() } as BusinessProfile);
+      }
     }
 
     await setDoc(doc(db, 'notificationPreferences', firebaseUser.uid), {

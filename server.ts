@@ -13,7 +13,9 @@ import {
   getAiTelemetry,
   matchJobToFreelancer,
   parseScholarshipNaturalLanguageQuery,
+  testGeminiConnection,
 } from './server/ai.ts';
+import { registerLeadScoutRoutes } from './server/leadscout/routes.ts';
 import {
   enrichPlaceWithGoogleMapsPlaces,
   searchGoogleJobsUnified,
@@ -135,7 +137,13 @@ async function startServer() {
         return;
       }
 
-      const providerMessages: Array<{ provider: string; configured: boolean; enabled: boolean; error?: string }> = [];
+      const providerMessages: Array<{
+        provider: string;
+        configured: boolean;
+        enabled: boolean;
+        optional?: boolean;
+        error?: string;
+      }> = [];
       let allLeads: BusinessLead[] = [];
 
       const [mapsResult, osmResult, fsqResult] = await Promise.all([
@@ -192,6 +200,7 @@ async function startServer() {
           provider: 'Foursquare',
           configured: fsqResult.configured,
           enabled: fsqResult.enabled,
+          optional: true,
           error: fsqResult.error,
         });
         allLeads = allLeads.concat(fsqResult.leads);
@@ -259,31 +268,111 @@ async function startServer() {
         return;
       }
       const cleanLocation = String(location).trim().slice(0, 100);
-      const sdState = `${isProviderConfigured('scrapingdog')}:${isProviderEnabled('scrapingdog')}:${isProviderConfigured('google_jobs')}`;
-      const cacheKey = `opp:${sdState}:${country}:${cleanLocation}:${cleanKeywords}:${classifyWithAi}`;
+      const cleanCountry = String(country).trim().slice(0, 60) || 'India';
+      const cleanCity =
+        cleanLocation
+          .replace(new RegExp(`,?\\s*${cleanCountry.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'), '')
+          .split(',')[0]
+          .trim() || cleanLocation;
+      const jobKeywords =
+        cleanKeywords
+          .replace(/^(looking for( an?| the)?|need( an?| the)?|hiring( an?| the)?|wanted:?)\s+/i, '')
+          .trim() || cleanKeywords;
+      const hasHiringTerm = /\b(hiring|looking for|need|wanted|freelance|freelancer|contract|job|jobs|intern)\b/i.test(
+        cleanKeywords
+      );
+      const googleSearchQuery = hasHiringTerm
+        ? `${cleanKeywords} ${cleanCity}`.trim()
+        : `${cleanKeywords} ${cleanCity} (hiring OR "looking for" OR freelance OR wanted OR jobs)`.trim();
+
+      const sdState = `${isProviderConfigured('scrapingdog')}:${isProviderEnabled('scrapingdog')}:${isProviderConfigured('google_jobs')}:${isProviderConfigured('linkedin_jobs')}`;
+      const cacheKey = `opp_v2:${sdState}:${cleanCountry}:${cleanLocation}:${cleanKeywords}:${classifyWithAi}`;
       const cached = getCachedResult<any>(cacheKey);
       if (cached) {
         res.json({ ...cached, cached: true });
         return;
       }
 
-      const providerMessages: Array<{ provider: string; configured: boolean; enabled: boolean; error?: string }> = [];
+      const providerMessages: Array<{
+        provider: string;
+        configured: boolean;
+        enabled: boolean;
+        optional?: boolean;
+        error?: string;
+      }> = [];
       let opportunities: HiringOpportunity[] = [];
       const rawPostsForAi: Array<{ title: string; snippet: string; link: string; sourceName: string }> = [];
+      const seenRawUrls = new Set<string>();
+      const pushRawPost = (post: { title: string; snippet: string; link: string; sourceName: string }) => {
+        const normLink = post.link.trim().toLowerCase();
+        if (!post.title || !normLink || seenRawUrls.has(normLink)) return;
+        seenRawUrls.add(normLink);
+        rawPostsForAi.push(post);
+      };
 
-      const [jobsRes, searchRes, braveRes] = await Promise.all([
+      const [jobsRes, linkedinRes, initialSearchRes, braveRes] = await Promise.all([
         searchScrapingdogJobs({
-          query: `${cleanKeywords} ${cleanLocation}`.trim(),
-          country: String(country),
+          query: jobKeywords,
+          country: cleanCountry,
+          location: cleanCity,
+        }),
+        searchLinkedInJobs({
+          query: jobKeywords,
+          country: cleanCountry,
+          location: cleanCity,
         }),
         searchScrapingdogGoogle({
-          query: `"${cleanKeywords}" ${cleanLocation} (freelance OR contract OR project)`.trim(),
-          country: String(country),
+          query: googleSearchQuery,
+          country: cleanCountry,
         }),
         isProviderConfigured('brave') && isProviderEnabled('brave')
-          ? searchBraveWeb(`${cleanKeywords} ${cleanLocation} freelance`)
+          ? searchBraveWeb(`${cleanKeywords} ${cleanCity} freelance OR hiring`)
           : Promise.resolve(null),
       ]);
+
+      let searchRes = initialSearchRes;
+      if (
+        searchRes.configured &&
+        searchRes.enabled &&
+        !searchRes.error &&
+        searchRes.results.length < 2
+      ) {
+        const broader = await searchScrapingdogGoogle({
+          query: `${jobKeywords} ${cleanCity} hiring OR freelance`.trim(),
+          country: cleanCountry,
+        });
+        if (!broader.error && broader.results.length > searchRes.results.length) {
+          searchRes = broader;
+        }
+      }
+
+      const now = new Date().toISOString();
+      const linkedinOps: HiringOpportunity[] = linkedinRes.jobs.slice(0, 8).map((j) => ({
+        id: j.id,
+        title: j.title,
+        originalText: j.description,
+        companyName: j.company !== 'Company not specified' ? j.company : undefined,
+        skillsRequired: j.skills,
+        budget: j.salary !== 'Not specified' ? j.salary : undefined,
+        location: j.location !== 'Not specified' ? j.location : undefined,
+        workMode: j.workMode !== 'Not specified' ? j.workMode : undefined,
+        publishedAt: j.postedDate !== 'Not specified' ? j.postedDate : undefined,
+        sourceName: j.sourceProvider,
+        sourceUrl: j.originalUrl,
+        aiClassification:
+          j.employmentType === 'Freelance'
+            ? 'Freelance Project'
+            : j.employmentType === 'Contract'
+              ? 'Contract Work'
+              : j.employmentType === 'Internship'
+                ? 'Internship'
+                : j.employmentType === 'Part-time'
+                  ? 'Part-Time Job'
+                  : 'Full-Time Job',
+        confidenceScore: 78,
+        isDemo: false,
+        discoveredAt: now,
+      }));
 
       providerMessages.push({
         provider: 'Google Jobs',
@@ -291,8 +380,23 @@ async function startServer() {
         enabled: jobsRes.enabled,
         error: jobsRes.error,
       });
-      for (const job of jobsRes.opportunities) {
-        rawPostsForAi.push({
+      for (const job of jobsRes.opportunities.slice(0, 6)) {
+        pushRawPost({
+          title: job.title,
+          snippet: `${job.companyName ? `Company: ${job.companyName}. ` : ''}${job.location ? `Location: ${job.location}. ` : ''}${job.budget ? `Budget: ${job.budget}. ` : ''}${job.originalText}`,
+          link: job.sourceUrl,
+          sourceName: job.sourceName,
+        });
+      }
+
+      providerMessages.push({
+        provider: 'LinkedIn Jobs',
+        configured: linkedinRes.configured,
+        enabled: linkedinRes.enabled,
+        error: linkedinRes.error,
+      });
+      for (const job of linkedinOps.slice(0, 6)) {
+        pushRawPost({
           title: job.title,
           snippet: `${job.companyName ? `Company: ${job.companyName}. ` : ''}${job.location ? `Location: ${job.location}. ` : ''}${job.budget ? `Budget: ${job.budget}. ` : ''}${job.originalText}`,
           link: job.sourceUrl,
@@ -308,7 +412,7 @@ async function startServer() {
       });
       for (const r of searchRes.results.slice(0, 8)) {
         if (r.title && r.link) {
-          rawPostsForAi.push({
+          pushRawPost({
             title: r.title,
             snippet: r.snippet || r.title,
             link: r.link,
@@ -322,10 +426,11 @@ async function startServer() {
           provider: 'Brave Search',
           configured: braveRes.configured,
           enabled: braveRes.enabled ?? true,
+          optional: true,
           error: braveRes.error,
         });
         for (const r of braveRes.results.slice(0, 5)) {
-          rawPostsForAi.push({
+          pushRawPost({
             title: r.title,
             snippet: r.description || r.title,
             link: r.url,
@@ -334,7 +439,49 @@ async function startServer() {
         }
       }
 
-      const now = new Date().toISOString();
+      const buildFallbackOpportunities = (): HiringOpportunity[] => {
+        const mapped = [...jobsRes.opportunities, ...linkedinOps];
+        const existingUrls = new Set(mapped.map((m) => m.sourceUrl.toLowerCase()));
+        let idx = 0;
+        for (const raw of rawPostsForAi) {
+          if (!raw.link || existingUrls.has(raw.link.toLowerCase())) continue;
+          existingUrls.add(raw.link.toLowerCase());
+          const text = `${raw.title} ${raw.snippet}`.toLowerCase();
+          const aiClassification: HiringOpportunity['aiClassification'] =
+            /\bintern(ship)?\b/.test(text)
+              ? 'Internship'
+              : /\bpart[- ]?time\b/.test(text)
+              ? 'Part-Time Job'
+              : /\bagency\b/.test(text)
+              ? 'Agency Requirement'
+              : /\bfreelance|gig|project\b/.test(text)
+              ? 'Freelance Project'
+              : /\bcontract|consultant\b/.test(text)
+              ? 'Contract Work'
+              : 'Full-Time Job';
+          const workMode = /\bremote\b/.test(text)
+            ? 'Remote'
+            : /\bhybrid\b/.test(text)
+            ? 'Hybrid'
+            : undefined;
+          mapped.push({
+            id: `opp_fb_${idx++}_${Date.now()}`,
+            title: raw.title,
+            originalText: raw.snippet,
+            requiredService: cleanKeywords,
+            skillsRequired: [],
+            workMode,
+            sourceName: raw.sourceName,
+            sourceUrl: raw.link,
+            aiClassification,
+            confidenceScore: 55,
+            isDemo: false,
+            discoveredAt: now,
+          });
+        }
+        return mapped;
+      };
+
       if (rawPostsForAi.length > 0 && classifyWithAi && isProviderConfigured('gemini') && isProviderEnabled('gemini')) {
         try {
           const classified = await classifyHiringPosts(rawPostsForAi.slice(0, 12));
@@ -360,13 +507,24 @@ async function startServer() {
             };
           });
         } catch {
-          opportunities = jobsRes.opportunities;
+          opportunities = buildFallbackOpportunities();
         }
       } else {
-        opportunities = jobsRes.opportunities;
+        opportunities = buildFallbackOpportunities();
       }
 
-      const deduped = deduplicateOpportunities(opportunities);
+      const rankClass = (cls: HiringOpportunity['aiClassification']): number => {
+        if (cls === 'Freelance Project') return 0;
+        if (cls === 'Contract Work') return 1;
+        if (cls === 'Agency Requirement') return 2;
+        if (cls === 'Full-Time Job') return 3;
+        if (cls === 'Part-Time Job') return 4;
+        if (cls === 'Internship') return 5;
+        return 6; // Irrelevant Content last
+      };
+      const deduped = deduplicateOpportunities(opportunities).sort(
+        (a, b) => rankClass(a.aiClassification) - rankClass(b.aiClassification)
+      );
       const payload = {
         opportunities: deduped,
         providers: providerMessages,
@@ -978,11 +1136,29 @@ async function startServer() {
       }
       if (id === 'gemini') {
         const configured = isProviderConfigured('gemini');
-        res.json({
-          ok: configured,
-          configured,
-          error: configured ? null : 'GEMINI_API_KEY not set in server environment.',
-        });
+        if (!configured) {
+          res.json({
+            ok: false,
+            configured: false,
+            error: 'GEMINI_API_KEY not set in server environment (Settings > Secrets).',
+          });
+          return;
+        }
+        try {
+          await testGeminiConnection();
+          res.json({
+            ok: true,
+            configured: true,
+            count: 1,
+            error: null,
+          });
+        } catch (geminiErr) {
+          res.json({
+            ok: false,
+            configured: true,
+            error: geminiErr instanceof Error ? geminiErr.message : 'Gemini API call failed.',
+          });
+        }
         return;
       }
       if (id === 'foursquare') {
@@ -1030,6 +1206,8 @@ async function startServer() {
   app.get('/api/admin/ai-telemetry', requireAuth, requireAdmin, (_req, res) => {
     res.json({ telemetry: getAiTelemetry() });
   });
+
+  registerLeadScoutRoutes(app);
 
   // Frontend Vite middleware (dev) or static dist (prod)
   if (!isProd) {

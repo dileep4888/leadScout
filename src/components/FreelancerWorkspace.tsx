@@ -1049,29 +1049,33 @@ export function FreelancerProfileView() {
     if (!firebaseUser) return;
     setSaving(true);
     try {
-      await setDoc(
-        doc(db, 'freelancerProfiles', firebaseUser.uid),
-        {
-          uid: firebaseUser.uid,
-          fullName: fullName.trim().slice(0, 120),
-          photoURL: (freelancerProfile?.photoURL || firebaseUser.photoURL || '').slice(0, 500),
-          headline: headline.trim().slice(0, 180),
-          description: description.trim().slice(0, 2500),
-          skills: skills.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 30),
-          services: services.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 20),
-          experienceLevel,
-          portfolioLinks: portfolio.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 10),
-          website: website.trim().slice(0, 300),
-          country: (country.trim() || 'India').slice(0, 80),
-          state: state.trim().slice(0, 80),
-          city: city.trim().slice(0, 80),
-          workPreference,
-          minBudget: Math.max(0, Number(minBudget) || 0),
-          preferredIndustries: (freelancerProfile?.preferredIndustries || []).slice(0, 20),
-          createdAt: freelancerProfile?.createdAt || serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        }
-      );
+      const profilePayload = {
+        uid: firebaseUser.uid,
+        fullName: (fullName.trim() || 'Freelancer').slice(0, 120),
+        photoURL: (freelancerProfile?.photoURL || firebaseUser.photoURL || '').slice(0, 500),
+        headline: headline.trim().slice(0, 180),
+        description: description.trim().slice(0, 2500),
+        skills: skills.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 30),
+        services: services.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 20),
+        experienceLevel,
+        portfolioLinks: portfolio.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 10),
+        website: website.trim().slice(0, 300),
+        country: (country.trim() || 'India').slice(0, 80),
+        state: state.trim().slice(0, 80),
+        city: city.trim().slice(0, 80),
+        workPreference,
+        minBudget: Math.max(0, Number(minBudget) || 0),
+        preferredIndustries: (freelancerProfile?.preferredIndustries || []).slice(0, 20),
+        updatedAt: serverTimestamp(),
+      };
+      if (freelancerProfile) {
+        await updateDoc(doc(db, 'freelancerProfiles', firebaseUser.uid), profilePayload);
+      } else {
+        await setDoc(doc(db, 'freelancerProfiles', firebaseUser.uid), {
+          ...profilePayload,
+          createdAt: serverTimestamp(),
+        });
+      }
       await refreshProfiles();
       toast('Freelancer profile saved', 'success');
     } catch (err) {
@@ -1175,7 +1179,15 @@ export function AccountSettingsView() {
 
   const updatePref = async (key: keyof Omit<NotificationPreference, 'userId' | 'updatedAt'>) => {
     if (!firebaseUser) return;
-    const next = { ...prefs, [key]: !prefs[key], userId: firebaseUser.uid, updatedAt: serverTimestamp() };
+    const next = {
+      userId: firebaseUser.uid,
+      newApplications: key === 'newApplications' ? !prefs.newApplications : Boolean(prefs.newApplications),
+      proposalUpdates: key === 'proposalUpdates' ? !prefs.proposalUpdates : Boolean(prefs.proposalUpdates),
+      messages: key === 'messages' ? !prefs.messages : Boolean(prefs.messages),
+      followUpReminders: key === 'followUpReminders' ? !prefs.followUpReminders : Boolean(prefs.followUpReminders),
+      opportunityAlerts: key === 'opportunityAlerts' ? !prefs.opportunityAlerts : Boolean(prefs.opportunityAlerts),
+      updatedAt: serverTimestamp(),
+    };
     try {
       await setDoc(doc(db, 'notificationPreferences', firebaseUser.uid), next);
       toast('Notification preferences saved', 'success');

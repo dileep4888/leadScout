@@ -37,6 +37,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { apiFetch } from '../lib/apiClient';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { safeHttpUrl } from '../lib/url';
 import {
   SCHOLARSHIP_APPLICATION_STATUSES,
   type EducationInstitution,
@@ -660,10 +661,7 @@ export function ScholarshipHub({
       };
 
       if (studentProfile) {
-        await updateDoc(doc(db, 'studentProfiles', firebaseUser.uid), {
-          ...payload,
-          createdAt: studentProfile.createdAt || serverTimestamp(),
-        });
+        await updateDoc(doc(db, 'studentProfiles', firebaseUser.uid), payload);
       } else {
         await setDoc(doc(db, 'studentProfiles', firebaseUser.uid), {
           ...payload,
@@ -816,7 +814,7 @@ export function ScholarshipHub({
     const isSaved = savedList.some((s) => s.scholarshipId === sanitizeId(sch.id));
     const isCompared = compareIds.includes(sch.id);
     const elig = eligibilityMap[sch.id];
-    const hasOfficialUrl = Boolean(sch.officialApplicationUrl || sch.sourceUrl);
+    const officialHref = safeHttpUrl(sch.officialApplicationUrl) || safeHttpUrl(sch.sourceUrl);
 
     return (
       <article
@@ -950,9 +948,9 @@ export function ScholarshipHub({
             >
               Details
             </button>
-            {hasOfficialUrl && (
+            {officialHref && (
               <a
-                href={sch.officialApplicationUrl || sch.sourceUrl}
+                href={officialHref}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-400 hover:underline whitespace-nowrap shrink-0"
@@ -1256,13 +1254,16 @@ export function ScholarshipHub({
                     <span className="font-mono tabular-nums text-slate-500">
                       {inst.rating ? `Rating ${inst.rating}/5` : 'No rating'}
                     </span>
-                    {inst.website ? (
-                      <a href={inst.website} target="_blank" rel="noopener noreferrer" className="text-blue-600 dark:text-blue-400 font-semibold hover:underline">
-                        Visit Website
-                      </a>
-                    ) : (
-                      <span className="text-slate-400">Website not available</span>
-                    )}
+                    {(() => {
+                      const instHref = safeHttpUrl(inst.website, { allowBareDomain: true });
+                      return instHref ? (
+                        <a href={instHref} target="_blank" rel="noopener noreferrer" className="text-blue-600 dark:text-blue-400 font-semibold hover:underline">
+                          Visit Website
+                        </a>
+                      ) : (
+                        <span className="text-slate-400">Website not available</span>
+                      );
+                    })()}
                   </div>
                 </div>
               ))}
@@ -1514,7 +1515,14 @@ export function ScholarshipHub({
                       </p>
                     </div>
                     <button
-                      onClick={() => deleteDoc(doc(db, 'savedScholarships', s.id))}
+                      onClick={async () => {
+                        try {
+                          await deleteDoc(doc(db, 'savedScholarships', s.id));
+                          toast('Removed saved scholarship', 'info');
+                        } catch (err) {
+                          handleFirestoreError(err, OperationType.DELETE, `savedScholarships/${s.id}`);
+                        }
+                      }}
                       className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
                       aria-label="Remove saved scholarship"
                     >
@@ -1538,13 +1546,16 @@ export function ScholarshipHub({
                   </div>
 
                   <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
-                    {s.officialApplicationUrl ? (
-                      <a href={s.officialApplicationUrl} target="_blank" rel="noopener noreferrer" className="text-emerald-700 dark:text-emerald-400 font-semibold hover:underline">
-                        Official Portal
-                      </a>
-                    ) : (
-                      <span className="text-slate-400">No URL saved</span>
-                    )}
+                    {(() => {
+                      const savedHref = safeHttpUrl(s.officialApplicationUrl);
+                      return savedHref ? (
+                        <a href={savedHref} target="_blank" rel="noopener noreferrer" className="text-emerald-700 dark:text-emerald-400 font-semibold hover:underline">
+                          Official Portal
+                        </a>
+                      ) : (
+                        <span className="text-slate-400">No URL saved</span>
+                      );
+                    })()}
                     <button
                       onClick={() =>
                         handleTrackApplication({
@@ -1629,7 +1640,14 @@ export function ScholarshipHub({
                         Update Status &amp; Checklist
                       </button>
                       <button
-                        onClick={() => deleteDoc(doc(db, 'scholarshipApplications', app.id))}
+                        onClick={async () => {
+                          try {
+                            await deleteDoc(doc(db, 'scholarshipApplications', app.id));
+                            toast('Removed tracked application', 'info');
+                          } catch (err) {
+                            handleFirestoreError(err, OperationType.DELETE, `scholarshipApplications/${app.id}`);
+                          }
+                        }}
                         className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
                         aria-label="Delete application"
                       >
@@ -1896,16 +1914,19 @@ export function ScholarshipHub({
 
                       <div className="rounded-xl bg-slate-50 dark:bg-[#0B1221] p-3 text-xs text-slate-500 dark:text-slate-400">
                         <p><strong>Disclaimer:</strong> {res.disclaimer}</p>
-                        {res.officialSourceReference && (
-                          <a
-                            href={res.officialSourceReference}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 font-semibold mt-1 hover:underline"
-                          >
-                            Verify Official Requirements <ExternalLink className="w-3 h-3" />
-                          </a>
-                        )}
+                        {(() => {
+                          const refHref = safeHttpUrl(res.officialSourceReference);
+                          return refHref ? (
+                            <a
+                              href={refHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 font-semibold mt-1 hover:underline"
+                            >
+                              Verify Official Requirements <ExternalLink className="w-3 h-3" />
+                            </a>
+                          ) : null;
+                        })()}
                       </div>
                     </div>
                   );
@@ -1971,18 +1992,25 @@ export function ScholarshipHub({
                   ))}
                   <tr>
                     <td className="py-3 px-4 font-semibold text-slate-500">Official Source</td>
-                    {compareScholarships.map((s) => (
-                      <td key={s.id} className="py-3 px-4">
-                        <a
-                          href={s.officialApplicationUrl || s.sourceUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-blue-600 dark:text-blue-400 font-semibold hover:underline"
-                        >
-                          Open Official Page
-                        </a>
-                      </td>
-                    ))}
+                    {compareScholarships.map((s) => {
+                      const compareHref = safeHttpUrl(s.officialApplicationUrl) || safeHttpUrl(s.sourceUrl);
+                      return (
+                        <td key={s.id} className="py-3 px-4">
+                          {compareHref ? (
+                            <a
+                              href={compareHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-blue-600 dark:text-blue-400 font-semibold hover:underline"
+                            >
+                              Open Official Page
+                            </a>
+                          ) : (
+                            <span className="text-slate-400">Not specified</span>
+                          )}
+                        </td>
+                      );
+                    })}
                   </tr>
                 </tbody>
               </table>
@@ -2110,7 +2138,13 @@ export function ScholarshipHub({
                         <input
                           type="checkbox"
                           checked={r.completed}
-                          onChange={() => updateDoc(doc(db, 'scholarshipReminders', r.id), { completed: !r.completed })}
+                          onChange={async () => {
+                            try {
+                              await updateDoc(doc(db, 'scholarshipReminders', r.id), { completed: !r.completed });
+                            } catch (err) {
+                              handleFirestoreError(err, OperationType.UPDATE, `scholarshipReminders/${r.id}`);
+                            }
+                          }}
                           className="mt-0.5 rounded"
                         />
                         <span>
@@ -2120,7 +2154,14 @@ export function ScholarshipHub({
                         </span>
                       </label>
                       <button
-                        onClick={() => deleteDoc(doc(db, 'scholarshipReminders', r.id))}
+                        onClick={async () => {
+                          try {
+                            await deleteDoc(doc(db, 'scholarshipReminders', r.id));
+                            toast('Reminder removed', 'info');
+                          } catch (err) {
+                            handleFirestoreError(err, OperationType.DELETE, `scholarshipReminders/${r.id}`);
+                          }
+                        }}
                         className="text-slate-400 hover:text-rose-600 cursor-pointer"
                         aria-label="Delete reminder"
                       >
@@ -2327,7 +2368,13 @@ export function ScholarshipHub({
                   </div>
                   {!n.read && (
                     <button
-                      onClick={() => updateDoc(doc(db, 'notifications', n.id), { read: true })}
+                      onClick={async () => {
+                        try {
+                          await updateDoc(doc(db, 'notifications', n.id), { read: true });
+                        } catch (err) {
+                          handleFirestoreError(err, OperationType.UPDATE, `notifications/${n.id}`);
+                        }
+                      }}
                       className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       Mark Read
@@ -2398,14 +2445,19 @@ export function ScholarshipHub({
                   Track Application
                 </button>
               </div>
-              <a
-                href={detailSch.officialApplicationUrl || detailSch.sourceUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
-              >
-                Official Application Portal <ExternalLink className="w-3.5 h-3.5" />
-              </a>
+              {(() => {
+                const detailHref = safeHttpUrl(detailSch.officialApplicationUrl) || safeHttpUrl(detailSch.sourceUrl);
+                return detailHref ? (
+                  <a
+                    href={detailHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
+                  >
+                    Official Application Portal <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                ) : null;
+              })()}
             </div>
           </div>
         </div>
