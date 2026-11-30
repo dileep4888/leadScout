@@ -11,6 +11,7 @@ import {
 import {
   analyzeBusinessWithGemini,
   classifyHiringPosts,
+  clearAiTelemetry,
   evaluateScholarshipEligibility,
   extractScholarshipFromPageText,
   generateJobApplicationDraft,
@@ -44,12 +45,15 @@ import {
 } from './server/providers/secondary.ts';
 import {
   canConsumeQuota,
+  clearFailedRequestLogs,
+  clearSearchCache,
   deduplicateBusinessLeads,
   deduplicateJobListings,
   deduplicateOpportunities,
   extractDomain,
   getAllProviderHealth,
   getApiBudgetConfig,
+  getCacheEntryCount,
   getCachedResult,
   getEffectiveProviderKey,
   getFailedRequestLogs,
@@ -1401,7 +1405,23 @@ async function startServer() {
       providers: getAllProviderHealth(),
       budget: getApiBudgetConfig(),
       failedLogs: getFailedRequestLogs(),
+      cacheEntries: getCacheEntryCount(),
     });
+  });
+
+  app.post('/api/admin/cache/clear', requireAuth, requireAdmin, (_req, res) => {
+    clearSearchCache();
+    res.json({ ok: true, cacheEntries: getCacheEntryCount() });
+  });
+
+  app.post('/api/admin/failed-logs/clear', requireAuth, requireAdmin, (_req, res) => {
+    clearFailedRequestLogs();
+    res.json({ ok: true, failedLogs: getFailedRequestLogs() });
+  });
+
+  app.post('/api/admin/ai-telemetry/clear', requireAuth, requireAdmin, (_req, res) => {
+    clearAiTelemetry();
+    res.json({ ok: true, telemetry: getAiTelemetry() });
   });
 
   app.post('/api/admin/budget', requireAuth, requireAdmin, (req, res) => {
@@ -1432,8 +1452,20 @@ async function startServer() {
       res.status(400).json({ error: 'Unknown provider ID.' });
       return;
     }
-    const { enabled, apiKey, dailyQuotaLimit } = req.body || {};
-    const updated = updateProviderConfig(id, { enabled, apiKey, dailyQuotaLimit });
+    const { enabled, apiKey, clearApiKey, dailyQuotaLimit } = req.body || {};
+    if (dailyQuotaLimit !== undefined) {
+      const numLimit = Number(dailyQuotaLimit);
+      if (!Number.isFinite(numLimit) || numLimit < 1 || numLimit > 10000) {
+        res.status(400).json({ error: 'Daily quota limit must be between 1 and 10,000.' });
+        return;
+      }
+    }
+    const updated = updateProviderConfig(id, {
+      enabled: typeof enabled === 'boolean' ? enabled : undefined,
+      apiKey: typeof apiKey === 'string' ? apiKey : undefined,
+      clearApiKey: clearApiKey === true,
+      dailyQuotaLimit: dailyQuotaLimit !== undefined ? Number(dailyQuotaLimit) : undefined,
+    });
     res.json({ provider: updated });
   });
 

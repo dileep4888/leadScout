@@ -37,7 +37,7 @@ function sanitizeErrorMessage(err: unknown, fallback: string): string {
 }
 
 function parseValidatedQueryBody(body: unknown):
-  | { ok: true; query: string; service?: string }
+  | { ok: true; query: string; service?: string; maxLeads?: number }
   | { ok: false; error: string } {
   if (!isPlainObject(body)) {
     return { ok: false, error: 'Request body must be a JSON object.' };
@@ -55,10 +55,19 @@ function parseValidatedQueryBody(body: unknown):
   if (body.service !== undefined && typeof body.service !== 'string') {
     return { ok: false, error: 'Service must be a string when provided.' };
   }
+  let maxLeads: number | undefined;
+  if (body.maxLeads !== undefined) {
+    const num = Number(body.maxLeads);
+    if (!Number.isFinite(num) || num < 1 || num > 100) {
+      return { ok: false, error: 'maxLeads must be a number between 1 and 100.' };
+    }
+    maxLeads = Math.floor(num);
+  }
   return {
     ok: true,
     query,
     service: typeof body.service === 'string' ? body.service.slice(0, 60) : undefined,
+    ...(maxLeads !== undefined ? { maxLeads } : {}),
   };
 }
 
@@ -72,8 +81,8 @@ function parseValidatedLeadsBody(body: unknown):
   if (!Array.isArray(rawLeads) || rawLeads.length === 0) {
     return { ok: false, error: 'A non-empty leads array is required.' };
   }
-  if (rawLeads.length > 50) {
-    return { ok: false, error: 'Maximum 50 leads allowed per request.' };
+  if (rawLeads.length > 100) {
+    return { ok: false, error: 'Maximum 100 leads allowed per request.' };
   }
   const invalid = rawLeads.some(
     (item) =>
@@ -149,7 +158,7 @@ export function registerLeadScoutRoutes(app: Express): void {
       }
       const service = normalizeService(check.service);
       const parsed = await parseQuery(check.query, service);
-      const result = await findLeads(parsed);
+      const result = await findLeads(parsed, { maxLeads: check.maxLeads });
       if (result.error && result.leads.length === 0) {
         res.status(502).json({
           error: sanitizeErrorMessage(new Error(result.error), 'Lead discovery provider failed.'),
@@ -294,7 +303,7 @@ export function registerLeadScoutRoutes(app: Express): void {
         return;
       }
       const service = normalizeService(check.service);
-      const searchId = createLeadScoutSearchJob(check.query, service);
+      const searchId = createLeadScoutSearchJob(check.query, service, check.maxLeads);
       res.json({ searchId });
     } catch (err) {
       res.status(500).json({

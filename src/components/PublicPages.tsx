@@ -131,33 +131,33 @@ function HomePage({
   ];
 
   return (
-    <div className="bg-[#F6F8FB] dark:bg-[#070B14] text-slate-900 dark:text-slate-100">
-      {/* Editorial Hero with subtle studio ambient glow */}
-      <div className="ch-hero-ambient border-b border-slate-200/70 dark:border-slate-800/70 bg-white/70 dark:bg-[#070B14]">
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-12 pb-16 lg:pt-16 lg:pb-24">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
-            <div className="lg:col-span-6 space-y-6">
+    <div className="bg-[#F8FAFC] dark:bg-[#060A13] text-slate-900 dark:text-slate-100">
+      {/* Editorial Hero */}
+      <div className="ch-hero-ambient border-b border-slate-200/80 dark:border-slate-800/80 bg-white/75 dark:bg-[#060A13]">
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-12 pb-12 lg:pt-16 lg:pb-16">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
+            <div className="lg:col-span-6 flex flex-col justify-center space-y-6 py-2">
               <p className="text-xs font-semibold tracking-wide text-blue-600 dark:text-blue-400">
                 Client Discovery · Live Jobs · Scholarships
               </p>
-              <h1 className="text-[clamp(2.2rem,4vw,3.5rem)] font-bold tracking-tight leading-[1.08] text-slate-950 dark:text-white text-balance">
+              <h1 className="text-[clamp(2.25rem,4.1vw,3.6rem)] font-bold tracking-tight leading-[1.06] text-slate-950 dark:text-white text-balance">
                 Find high-fit clients without endless tab switching.
               </h1>
               <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
-                Discover local businesses that need digital services, detect explicit freelance hiring posts in real time, audit public presence with Gemini, and run your outreach in one calm workspace.
+                Discover local businesses that need digital services, detect genuine freelance hiring posts in real time, audit public presence with Gemini, and run outreach in one focused workspace.
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <button
                   onClick={() => (isSignedIn ? onEnterDashboard() : onOpenAuth('register', 'freelancer'))}
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm shadow-blue-600/25 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   {isSignedIn ? 'Open Workspace' : 'Start Finding Clients'}
                   <ArrowRight className="w-4 h-4" />
                 </button>
                 <button
                   onClick={() => onNavigate('opportunities')}
-                  className="inline-flex items-center gap-2 px-4 py-3 rounded-lg border border-slate-200/90 dark:border-slate-800 bg-white/80 dark:bg-[#10182B]/80 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Explore Demo Leads
                 </button>
@@ -168,19 +168,19 @@ function HomePage({
                 <span aria-hidden="true">·</span>
                 <span>Google &amp; LinkedIn Jobs</span>
                 <span aria-hidden="true">·</span>
-                <span>Student Scholarships</span>
+                <span>Verified Scholarships</span>
               </div>
             </div>
 
-            <div className="lg:col-span-6">
-              <div className="relative w-full rounded-2xl overflow-hidden border border-slate-200/90 dark:border-slate-800/90 bg-slate-100 dark:bg-[#10182B] shadow-xl shadow-slate-900/5 dark:shadow-black/50 min-h-[340px]">
+            <div className="lg:col-span-6 flex">
+              <div className="relative w-full rounded-2xl overflow-hidden border border-slate-200/90 dark:border-slate-800/90 bg-slate-100 dark:bg-[#0F172A] min-h-[340px] lg:min-h-[430px] flex-1">
                 {!imgErrorHero ? (
                   <img
-                    src="/src/assets/images/hero_clienthunt_studio_1795720231459.jpg"
-                    alt="ClientHunt AI strategy and client discovery workspace"
+                    src="/src/assets/images/hero_clienthunt_minimal_1796036272456.jpg"
+                    alt="Minimalist map pins connected to structured lead discovery cards"
                     referrerPolicy="no-referrer"
                     onError={() => setImgErrorHero(true)}
-                    className="w-full h-full object-cover lg:min-h-[410px]"
+                    className="w-full h-full object-cover object-center"
                   />
                 ) : (
                   <div className="w-full h-full min-h-[380px] flex flex-col justify-between p-8 bg-[#0B1120] text-white">
@@ -191,11 +191,11 @@ function HomePage({
                     </div>
                   </div>
                 )}
-                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#070B14]/95 via-[#070B14]/70 to-transparent p-5 sm:p-6 text-white">
-                  <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/85 via-slate-950/40 to-transparent pt-10 pb-5 px-5 sm:px-6 text-white">
+                  <div className="flex flex-wrap items-end justify-between gap-4">
                     <div>
                       <p className="text-xs text-blue-300 font-medium">Jaipur Lead Preview</p>
-                      <p className="text-sm font-semibold mt-0.5">
+                      <p className="text-sm sm:text-base font-semibold mt-0.5">
                         Vidyapeeth Apex Coaching · Malviya Nagar
                       </p>
                     </div>
@@ -208,11 +208,30 @@ function HomePage({
               </div>
             </div>
           </div>
+
+          {/* 4-column Platform Capability Strip */}
+          <div className="mt-12 pt-8 border-t border-slate-200/80 dark:border-slate-800/80 grid grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-0 lg:divide-x lg:divide-slate-200/80 dark:lg:divide-slate-800/80">
+            {[
+              { metric: '10 Sources', label: 'Maps, Places, Jobs & Web Search' },
+              { metric: '0–100', label: 'Explainable Gemini Lead Scoring' },
+              { metric: '4-State', label: 'Verified Scholarship Eligibility' },
+              { metric: '9-Stage', label: 'Outreach Pitch & Client CRM' },
+            ].map((item, idx) => (
+              <div key={item.metric} className={idx > 0 ? 'lg:pl-8' : ''}>
+                <p className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-slate-950 dark:text-white">
+                  {item.metric}
+                </p>
+                <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                  {item.label}
+                </p>
+              </div>
+            ))}
+          </div>
         </section>
       </div>
 
       {/* How It Works */}
-      <section className="bg-[#EEF2F7]/70 dark:bg-[#0B1120] py-16 lg:py-20">
+      <section className="bg-[#F1F5F9]/80 dark:bg-[#0B1120] py-16 lg:py-20 border-b border-slate-200/70 dark:border-slate-800/70">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <div className="max-w-xl">
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-950 dark:text-white text-balance">
@@ -224,8 +243,8 @@ function HomePage({
           </div>
 
           <div className="mt-10 grid grid-cols-1 md:grid-cols-3 gap-8">
-            <div className="border-t border-slate-300 dark:border-slate-700 pt-5">
-              <p className="font-mono text-xs font-semibold text-blue-600 dark:text-blue-400">01 · Discover</p>
+            <div className="border-t border-slate-300/90 dark:border-slate-700/90 pt-5">
+              <p className="font-mono text-xs font-semibold text-blue-600 dark:text-blue-400">01. Discover</p>
               <h3 className="mt-2 text-base font-semibold text-slate-950 dark:text-white">
                 Local Businesses &amp; Live Hiring
               </h3>
@@ -233,17 +252,17 @@ function HomePage({
                 Search Google Maps, Places, OpenStreetMap, Google Jobs, and LinkedIn Jobs by neighborhood, category, or Hinglish prompt.
               </p>
             </div>
-            <div className="border-t border-slate-300 dark:border-slate-700 pt-5">
-              <p className="font-mono text-xs font-semibold text-blue-600 dark:text-blue-400">02 · Score &amp; Verify</p>
+            <div className="border-t border-slate-300/90 dark:border-slate-700/90 pt-5">
+              <p className="font-mono text-xs font-semibold text-blue-600 dark:text-blue-400">02. Score &amp; Verify</p>
               <h3 className="mt-2 text-base font-semibold text-slate-950 dark:text-white">
                 Explainable 0–100 Signals
               </h3>
               <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                Audit websites and public presence with Gemini, inspect business photos, and isolate genuine freelance intent.
+                Audit websites and public presence with Gemini, inspect storefront photos, and isolate genuine freelance intent.
               </p>
             </div>
-            <div className="border-t border-slate-300 dark:border-slate-700 pt-5">
-              <p className="font-mono text-xs font-semibold text-blue-600 dark:text-blue-400">03 · Pitch &amp; Track</p>
+            <div className="border-t border-slate-300/90 dark:border-slate-700/90 pt-5">
+              <p className="font-mono text-xs font-semibold text-blue-600 dark:text-blue-400">03. Pitch &amp; Track</p>
               <h3 className="mt-2 text-base font-semibold text-slate-950 dark:text-white">
                 Tailored Outreach &amp; CRM
               </h3>
@@ -255,27 +274,27 @@ function HomePage({
         </div>
       </section>
 
-      {/* Core Capabilities */}
+      {/* Core Capabilities — Asymmetric Showcase */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 py-16 lg:py-20">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-7 rounded-xl border ch-card-surface overflow-hidden flex flex-col justify-between">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+          <div className="lg:col-span-7 rounded-2xl border ch-card-surface overflow-hidden flex flex-col justify-between">
             <div className="p-6 sm:p-8">
               <p className="text-xs font-semibold text-blue-600 dark:text-blue-400">Business Lead Discovery</p>
-              <h3 className="mt-2 text-xl sm:text-2xl font-bold text-slate-950 dark:text-white">
+              <h3 className="mt-2 text-xl sm:text-2xl font-bold text-slate-950 dark:text-white text-balance">
                 Spot digital gaps across Jaipur &amp; global markets
               </h3>
               <p className="mt-2.5 text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
                 Filter cafes, coaching institutes, salons, and clinics by website presence, public phone/email, ratings, and verified Google photos without fabricated contacts.
               </p>
             </div>
-            <div className="h-52 sm:h-60 w-full bg-slate-100 dark:bg-[#070C17] overflow-hidden">
+            <div className="h-60 sm:h-72 w-full bg-slate-100 dark:bg-[#080D1A] overflow-hidden">
               {!imgErrorJaipur ? (
                 <img
-                  src="/src/assets/images/jaipur_business_district_1795720231487.jpg"
-                  alt="Modern Jaipur cafe and boutique storefront"
+                  src="/src/assets/images/editorial_cafe_storefront_1796035499763.jpg"
+                  alt="Modern specialty coffee roastery and bookstore storefront in Jaipur"
                   referrerPolicy="no-referrer"
                   onError={() => setImgErrorJaipur(true)}
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-cover object-center"
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center text-sm text-slate-500">
@@ -285,9 +304,9 @@ function HomePage({
             </div>
           </div>
 
-          <div className="lg:col-span-5 flex flex-col gap-5">
-            <div className="rounded-xl border ch-card-surface p-6">
-              <p className="text-xs font-semibold text-blue-600 dark:text-blue-400">LeadScout Agent &amp; Hiring Intent</p>
+          <div className="lg:col-span-5 rounded-2xl border ch-card-surface p-6 sm:p-8 flex flex-col justify-between divide-y divide-slate-200/80 dark:divide-slate-800/80">
+            <div className="pb-5">
+              <p className="text-xs font-semibold text-blue-600 dark:text-blue-400">01. LeadScout Agent</p>
               <h3 className="mt-1.5 text-lg font-bold text-slate-950 dark:text-white">
                 Natural Hinglish search &amp; verified posts
               </h3>
@@ -296,23 +315,23 @@ function HomePage({
               </p>
             </div>
 
-            <div className="rounded-xl border ch-card-surface p-6">
-              <p className="text-xs font-semibold text-blue-600 dark:text-blue-400">Evidence-Backed Pitches</p>
+            <div className="py-5">
+              <p className="text-xs font-semibold text-blue-600 dark:text-blue-400">02. Evidence-Backed Pitches</p>
               <h3 className="mt-1.5 text-lg font-bold text-slate-950 dark:text-white">
-                Editable multi-channel drafts
+                Editable multi-channel outreach drafts
               </h3>
               <p className="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                Generate tailored WhatsApp, Email, Instagram DM, or LinkedIn drafts grounded in real business observations.
+                Generate tailored WhatsApp, Email, Instagram DM, or LinkedIn drafts grounded in verified public business observations.
               </p>
             </div>
 
-            <div className="rounded-xl border border-slate-800 bg-slate-950 dark:bg-[#0B1120] text-white p-6 shadow-sm">
-              <p className="text-xs font-semibold text-blue-400">Direct Marketplace</p>
-              <h3 className="mt-1.5 text-lg font-bold">
+            <div className="pt-5">
+              <p className="text-xs font-semibold text-violet-600 dark:text-violet-400">03. Direct Marketplace</p>
+              <h3 className="mt-1.5 text-lg font-bold text-slate-950 dark:text-white">
                 Business-to-Freelancer Hiring
               </h3>
-              <p className="mt-2 text-sm text-slate-300 leading-relaxed">
-                Businesses post project briefs with real INR or USD budgets, compare proposals, and collaborate directly.
+              <p className="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                Businesses publish project briefs with real INR or USD budgets, compare proposals, and collaborate directly in workspace chat.
               </p>
             </div>
           </div>
@@ -320,9 +339,9 @@ function HomePage({
       </section>
 
       {/* Who It's For */}
-      <section className="border-t border-slate-200/80 dark:border-slate-800/80 bg-[#EEF2F7]/70 dark:bg-[#0B1120] py-16 lg:py-20">
+      <section className="border-t border-slate-200/80 dark:border-slate-800/80 bg-[#F1F5F9]/80 dark:bg-[#0B1120] py-16 lg:py-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="rounded-xl border ch-card-surface p-6 flex flex-col justify-between">
+          <div className="rounded-2xl border ch-card-surface p-6 flex flex-col justify-between">
             <div>
               <div className="flex items-center gap-3.5">
                 <img
@@ -336,28 +355,28 @@ function HomePage({
                   <h3 className="text-base font-bold text-slate-950 dark:text-white">Leads, Jobs &amp; CRM</h3>
                 </div>
               </div>
-              <ul className="mt-5 space-y-2 text-sm text-slate-600 dark:text-slate-300">
-                <li className="flex items-start gap-2"><Check className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" /> Local Maps leads + LeadScout Agent</li>
-                <li className="flex items-start gap-2"><Check className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" /> Unified Google &amp; LinkedIn Jobs hub</li>
-                <li className="flex items-start gap-2"><Check className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" /> 9-stage CRM &amp; AI pitch writer</li>
+              <ul className="mt-5 space-y-2.5 text-sm text-slate-600 dark:text-slate-300">
+                <li className="flex items-start gap-2"><Check className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" /> Local Maps leads + LeadScout Agent</li>
+                <li className="flex items-start gap-2"><Check className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" /> Unified Google &amp; LinkedIn Jobs hub</li>
+                <li className="flex items-start gap-2"><Check className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" /> 9-stage CRM &amp; AI pitch writer</li>
               </ul>
             </div>
             <button
               onClick={() => (isSignedIn ? onEnterDashboard() : onOpenAuth('register', 'freelancer'))}
-              className="mt-6 w-full py-2.5 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm shadow-blue-600/20 transition-colors cursor-pointer"
+              className="mt-6 w-full py-2.5 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition-colors cursor-pointer"
             >
               Join as Freelancer
             </button>
           </div>
 
-          <div className="rounded-xl border ch-card-surface p-6 flex flex-col justify-between">
+          <div className="rounded-2xl border ch-card-surface p-6 flex flex-col justify-between">
             <div>
               <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">Students</p>
               <h3 className="text-base font-bold text-slate-950 dark:text-white mt-0.5">Scholarships &amp; Grants</h3>
-              <ul className="mt-5 space-y-2 text-sm text-slate-600 dark:text-slate-300">
-                <li className="flex items-start gap-2"><Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" /> Verified government &amp; global grants</li>
-                <li className="flex items-start gap-2"><Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" /> 4-state AI Eligibility Checker</li>
-                <li className="flex items-start gap-2"><Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" /> Tracker, Compare &amp; Deadline Calendar</li>
+              <ul className="mt-5 space-y-2.5 text-sm text-slate-600 dark:text-slate-300">
+                <li className="flex items-start gap-2"><Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" /> Verified government &amp; global grants</li>
+                <li className="flex items-start gap-2"><Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" /> 4-state AI Eligibility Checker</li>
+                <li className="flex items-start gap-2"><Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" /> Tracker, Compare &amp; Deadline Calendar</li>
               </ul>
             </div>
             <div className="mt-6 flex gap-2">
@@ -369,14 +388,14 @@ function HomePage({
               </button>
               <button
                 onClick={() => onNavigate('scholarships')}
-                className="py-2.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                className="py-2.5 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
               >
                 Preview
               </button>
             </div>
           </div>
 
-          <div className="rounded-xl border ch-card-surface p-6 flex flex-col justify-between">
+          <div className="rounded-2xl border ch-card-surface p-6 flex flex-col justify-between">
             <div>
               <div className="flex items-center gap-3.5">
                 <img
@@ -390,10 +409,10 @@ function HomePage({
                   <h3 className="text-base font-bold text-slate-950 dark:text-white">Hire Regional Talent</h3>
                 </div>
               </div>
-              <ul className="mt-5 space-y-2 text-sm text-slate-600 dark:text-slate-300">
-                <li className="flex items-start gap-2"><Check className="w-4 h-4 text-violet-600 shrink-0 mt-0.5" /> Structured briefs in INR or USD</li>
-                <li className="flex items-start gap-2"><Check className="w-4 h-4 text-violet-600 shrink-0 mt-0.5" /> Compare proposals &amp; portfolios</li>
-                <li className="flex items-start gap-2"><Check className="w-4 h-4 text-violet-600 shrink-0 mt-0.5" /> Private participant-locked chat</li>
+              <ul className="mt-5 space-y-2.5 text-sm text-slate-600 dark:text-slate-300">
+                <li className="flex items-start gap-2"><Check className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0 mt-0.5" /> Structured briefs in INR or USD</li>
+                <li className="flex items-start gap-2"><Check className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0 mt-0.5" /> Compare proposals &amp; portfolios</li>
+                <li className="flex items-start gap-2"><Check className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0 mt-0.5" /> Private participant-locked chat</li>
               </ul>
             </div>
             <button
@@ -464,9 +483,9 @@ function HomePage({
           ].map((plan) => (
             <div
               key={plan.name}
-              className={`rounded-xl border p-6 flex flex-col justify-between ch-card-surface ${
+              className={`rounded-2xl border p-6 flex flex-col justify-between ch-card-surface ${
                 plan.highlight
-                  ? 'border-blue-600 dark:border-blue-500 ring-1 ring-blue-500/30 shadow-lg shadow-blue-600/10 dark:shadow-blue-950/50'
+                  ? 'border-blue-600 dark:border-blue-500 ring-1 ring-blue-500/25'
                   : ''
               }`}
             >
@@ -477,7 +496,7 @@ function HomePage({
                   <span className="text-3xl font-bold text-slate-950 dark:text-white">{plan.price}</span>
                   <span className="text-sm text-slate-500 dark:text-slate-400">{plan.cadence}</span>
                 </div>
-                <ul className="mt-5 space-y-2 text-sm text-slate-600 dark:text-slate-300">
+                <ul className="mt-5 space-y-2.5 text-sm text-slate-600 dark:text-slate-300">
                   {plan.limits.map((lim) => (
                     <li key={lim} className="flex items-start gap-2">
                       <Check className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
@@ -490,7 +509,7 @@ function HomePage({
                 onClick={() => (isSignedIn ? onEnterDashboard() : onOpenAuth('register'))}
                 className={`mt-7 w-full py-2.5 px-4 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
                   plan.highlight
-                    ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-sm shadow-blue-600/20'
+                    ? 'bg-blue-600 hover:bg-blue-700 text-white'
                     : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white'
                 }`}
               >
@@ -502,7 +521,7 @@ function HomePage({
       </section>
 
       {/* FAQ */}
-      <section className="border-t border-slate-200/80 dark:border-slate-800/80 bg-[#EEF2F7]/70 dark:bg-[#0B1120] py-16">
+      <section className="border-t border-slate-200/80 dark:border-slate-800/80 bg-[#F1F5F9]/80 dark:bg-[#0B1120] py-16">
         <div className="max-w-3xl mx-auto px-4 sm:px-6">
           <h2 className="text-2xl font-bold tracking-tight text-slate-950 dark:text-white">
             Frequently Asked Questions
@@ -533,10 +552,10 @@ function HomePage({
       </section>
 
       {/* Quiet Footer */}
-      <footer className="border-t border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#070B14] py-10">
+      <footer className="border-t border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#060A13] py-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
           <div>
-            <p className="text-sm font-bold text-slate-950 dark:text-white">ClientHunt AI</p>
+            <p className="font-display text-sm font-bold text-slate-950 dark:text-white">ClientHunt AI</p>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
               Jaipur, Rajasthan, India &amp; Global · support@clienthunt.ai
             </p>
@@ -631,7 +650,7 @@ function PublicOpportunitiesView({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Filter by service, title, or location..."
-            className="w-full pl-10 pr-4 py-2 rounded-lg border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#10182B] text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+            className="w-full pl-10 pr-4 py-2 rounded-lg border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#0F172A] text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600"
           />
         </div>
         <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-lg overflow-x-auto">
@@ -641,7 +660,7 @@ function PublicOpportunitiesView({
               onClick={() => setTypeFilter(t)}
               className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 typeFilter === t
-                  ? 'bg-white dark:bg-[#070B14] text-slate-900 dark:text-white shadow-xs'
+                  ? 'bg-white dark:bg-[#060A13] text-slate-900 dark:text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
@@ -655,7 +674,7 @@ function PublicOpportunitiesView({
         {filtered.map((op: HiringOpportunity) => (
           <article
             key={op.id}
-            className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#10182B] p-6 flex flex-col justify-between"
+            className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#0F172A] p-6 flex flex-col justify-between"
           >
             <div>
               <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
@@ -762,14 +781,14 @@ function PublicBusinessesView({
             value={queryText}
             onChange={(e) => setQueryText(e.target.value)}
             placeholder="Search business name, area, or service..."
-            className="w-full pl-10 pr-4 py-2 rounded-lg border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#10182B] text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+            className="w-full pl-10 pr-4 py-2 rounded-lg border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#0F172A] text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600"
           />
         </div>
         <div className="lg:col-span-3">
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#10182B] text-sm text-slate-900 dark:text-white"
+            className="w-full px-3 py-2 rounded-lg border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#0F172A] text-sm text-slate-900 dark:text-white"
           >
             {categories.map((c) => (
               <option key={c} value={c}>{c}</option>
@@ -789,7 +808,7 @@ function PublicBusinessesView({
             <button
               onClick={() => setViewMode('list')}
               className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md cursor-pointer ${
-                viewMode === 'list' ? 'bg-white dark:bg-[#070B14] text-slate-900 dark:text-white' : 'text-slate-500'
+                viewMode === 'list' ? 'bg-white dark:bg-[#060A13] text-slate-900 dark:text-white' : 'text-slate-500'
               }`}
             >
               <List className="w-3.5 h-3.5" /> List
@@ -797,7 +816,7 @@ function PublicBusinessesView({
             <button
               onClick={() => setViewMode('map')}
               className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md cursor-pointer ${
-                viewMode === 'map' ? 'bg-white dark:bg-[#070B14] text-slate-900 dark:text-white' : 'text-slate-500'
+                viewMode === 'map' ? 'bg-white dark:bg-[#060A13] text-slate-900 dark:text-white' : 'text-slate-500'
               }`}
             >
               <MapIcon className="w-3.5 h-3.5" /> Map
@@ -814,7 +833,7 @@ function PublicBusinessesView({
             {filtered.map((lead: BusinessLead) => (
               <div
                 key={lead.id}
-                className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#10182B] p-5 flex flex-col justify-between"
+                className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#0F172A] p-5 flex flex-col justify-between"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
@@ -920,7 +939,7 @@ function PublicProjectsView({
       {loading ? (
         <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-5">
           {[1, 2].map((n) => (
-            <div key={n} className="h-44 rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-slate-100 dark:bg-[#10182B] animate-pulse" />
+            <div key={n} className="h-44 rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-slate-100 dark:bg-[#0F172A] animate-pulse" />
           ))}
         </div>
       ) : (
@@ -928,7 +947,7 @@ function PublicProjectsView({
           {displayList.map((proj) => (
             <div
               key={proj.id}
-              className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#10182B] p-6 flex flex-col justify-between"
+              className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#0F172A] p-6 flex flex-col justify-between"
             >
               <div>
                 <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
@@ -1022,7 +1041,7 @@ function PublicScholarshipsView({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Filter by scholarship name, provider, or country..."
-            className="w-full pl-10 pr-4 py-2 rounded-lg border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#10182B] text-sm text-slate-900 dark:text-white"
+            className="w-full pl-10 pr-4 py-2 rounded-lg border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#0F172A] text-sm text-slate-900 dark:text-white"
           />
         </div>
         <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-lg overflow-x-auto">
@@ -1032,7 +1051,7 @@ function PublicScholarshipsView({
               onClick={() => setCategory(c)}
               className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap shrink-0 cursor-pointer ${
                 category === c
-                  ? 'bg-white dark:bg-[#070B14] text-slate-900 dark:text-white shadow-xs'
+                  ? 'bg-white dark:bg-[#060A13] text-slate-900 dark:text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-300'
               }`}
             >
@@ -1046,7 +1065,7 @@ function PublicScholarshipsView({
         {filtered.map((s) => (
           <div
             key={s.id}
-            className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#10182B] p-6 flex flex-col justify-between"
+            className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#0F172A] p-6 flex flex-col justify-between"
           >
             <div>
               <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">

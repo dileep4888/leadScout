@@ -123,10 +123,10 @@ export function DiscoverLeadsView({
   const [demoMode, setDemoMode] = useState(false);
 
   // Search process & gallery controls
-  const [targetLimit, setTargetLimit] = useState<number>(25);
+  const [targetLimit, setTargetLimit] = useState<number>(20);
   const [multiQueryExpansion, setMultiQueryExpansion] = useState(false);
   const [sortBy, setSortBy] = useState<'recent' | 'score' | 'rating' | 'reviews'>('recent');
-  const [perPage, setPerPage] = useState<number>(25);
+  const [perPage, setPerPage] = useState<number>(20);
   const [currentPage, setCurrentPage] = useState<number>(1);
 
   const [loading, setLoading] = useState(false);
@@ -400,11 +400,13 @@ export function DiscoverLeadsView({
   const executeDiscovery = async (overrideArea?: string) => {
     const activeArea = overrideArea !== undefined ? overrideArea : area;
     if (demoMode) {
-      const demoResults = activeArea
-        ? DEMO_BUSINESS_LEADS.filter((l) =>
-            l.location.toLowerCase().includes(activeArea.toLowerCase())
-          )
-        : DEMO_BUSINESS_LEADS;
+      const demoResults = (
+        activeArea
+          ? DEMO_BUSINESS_LEADS.filter((l) =>
+              l.location.toLowerCase().includes(activeArea.toLowerCase())
+            )
+          : DEMO_BUSINESS_LEADS
+      ).slice(0, targetLimit);
       setLeads(demoResults);
       setCurrentPage(1);
       setProviderAlerts([]);
@@ -860,8 +862,7 @@ export function DiscoverLeadsView({
     (businessSizeFilter !== 'All' ? 1 : 0) +
     (minRating > 0 ? 1 : 0) +
     (minReviews > 0 ? 1 : 0) +
-    (minScore > 0 ? 1 : 0) +
-    (targetLimit !== 25 ? 1 : 0);
+    (minScore > 0 ? 1 : 0);
 
   return (
     <div className="space-y-5">
@@ -896,11 +897,12 @@ export function DiscoverLeadsView({
                     setDemoMode(next);
                     setCurrentPage(1);
                     if (next) {
-                      setLeads(DEMO_BUSINESS_LEADS);
+                      const slicedDemo = DEMO_BUSINESS_LEADS.slice(0, targetLimit);
+                      setLeads(slicedDemo);
                       setProviderAlerts([]);
                       setSearchStats({
-                        totalFetched: DEMO_BUSINESS_LEADS.length,
-                        uniqueResults: DEMO_BUSINESS_LEADS.length,
+                        totalFetched: slicedDemo.length,
+                        uniqueResults: slicedDemo.length,
                         duplicatesRemoved: 0,
                         pagesFetched: 1,
                         requestsSent: 1,
@@ -1024,6 +1026,33 @@ export function DiscoverLeadsView({
               <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
               {showFilters ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             </button>
+
+            <select
+              value={targetLimit}
+              onChange={(e) => {
+                const nextLimit = Number(e.target.value);
+                setTargetLimit(nextLimit);
+                if (demoMode) {
+                  const demoResults = (
+                    area.trim()
+                      ? DEMO_BUSINESS_LEADS.filter((l) =>
+                          l.location.toLowerCase().includes(area.trim().toLowerCase())
+                        )
+                      : DEMO_BUSINESS_LEADS
+                  ).slice(0, nextLimit);
+                  setLeads(demoResults);
+                  setCurrentPage(1);
+                }
+              }}
+              disabled={loading}
+              aria-label="Number of leads"
+              className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#070C17] text-xs font-medium cursor-pointer disabled:opacity-60"
+            >
+              <option value={10}>Leads: 10</option>
+              <option value={20}>Leads: 20</option>
+              <option value={50}>Leads: 50</option>
+              <option value={100}>Leads: 100</option>
+            </select>
 
             <select
               value={sortBy}
@@ -1167,11 +1196,10 @@ export function DiscoverLeadsView({
                     disabled={loading}
                     className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#10182B] font-medium cursor-pointer"
                   >
-                    <option value={25}>25 results</option>
-                    <option value={50}>50 results</option>
-                    <option value={100}>100 results</option>
-                    <option value={150}>150 results</option>
-                    <option value={200}>200 results</option>
+                    <option value={10}>10 leads</option>
+                    <option value={20}>20 leads</option>
+                    <option value={50}>50 leads</option>
+                    <option value={100}>100 leads</option>
                   </select>
                 </label>
                 <label className="inline-flex items-center gap-2 font-medium text-slate-700 dark:text-slate-200 cursor-pointer">
@@ -1197,9 +1225,10 @@ export function DiscoverLeadsView({
                     }}
                     className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#10182B] font-mono tabular-nums font-medium cursor-pointer"
                   >
-                    <option value={12}>12</option>
-                    <option value={25}>25</option>
+                    <option value={10}>10</option>
+                    <option value={20}>20</option>
                     <option value={50}>50</option>
+                    <option value={100}>100</option>
                   </select>
                 </label>
                 {!demoMode && leads.length > 0 && !loading && (

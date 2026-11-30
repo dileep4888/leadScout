@@ -8,8 +8,9 @@ export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 
-export const BOOTSTRAPPED_ADMIN_EMAIL = 'dileepbairwa48@gmail.com';
+export const BOOTSTRAPPED_ADMIN_EMAIL = 'dileepbairwa1542@gmail.com';
 export const BOOTSTRAPPED_ADMIN_EMAILS = new Set([
+  'dileepbairwa1542@gmail.com',
   'dileepbairwa844@gmail.com',
   'dileepbairwa48@gmail.com',
 ]);

@@ -97,7 +97,7 @@ export function AuthModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-4 overflow-y-auto">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200/90 dark:border-slate-800/90 bg-white dark:bg-[#10182B] p-6 sm:p-7 shadow-2xl relative">
+      <div className="w-full max-w-md rounded-2xl border border-slate-200/90 dark:border-slate-800/90 bg-white dark:bg-[#0F172A] p-6 sm:p-7 shadow-2xl relative">
         <button
           onClick={onClose}
           className="absolute top-4 right-4 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
@@ -381,8 +381,8 @@ export function OnboardingView() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F6F8FB] dark:bg-[#070B14] ch-hero-ambient flex items-center justify-center p-4 sm:p-8">
-      <div className="max-w-2xl w-full rounded-2xl border border-slate-200/90 dark:border-slate-800/90 bg-white dark:bg-[#10182B] p-6 sm:p-8 shadow-xl">
+    <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#060A13] ch-hero-ambient flex items-center justify-center p-4 sm:p-8">
+      <div className="max-w-2xl w-full rounded-2xl border border-slate-200/90 dark:border-slate-800/90 bg-white dark:bg-[#0F172A] p-6 sm:p-8 shadow-xl">
         <div className="flex items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
           <div>
             <p className="text-xs font-medium text-blue-600 dark:text-blue-400">Role-Based Onboarding</p>

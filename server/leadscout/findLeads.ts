@@ -14,9 +14,12 @@ import { normalizeIndianPhone } from './phone.ts';
 
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 
-export function getMaxLeadsConfig(): number {
+export function getMaxLeadsConfig(overrideMaxLeads?: number): number {
+  if (typeof overrideMaxLeads === 'number' && Number.isFinite(overrideMaxLeads)) {
+    return Math.min(100, Math.max(1, Math.floor(overrideMaxLeads)));
+  }
   const raw = Number(process.env.MAX_LEADS);
-  if (Number.isFinite(raw) && raw >= 1 && raw <= 50) {
+  if (Number.isFinite(raw) && raw >= 1 && raw <= 100) {
     return Math.floor(raw);
   }
   return 20;
@@ -128,8 +131,11 @@ function sanitizeLeadFinderError(message: string): string {
   return redacted;
 }
 
-export async function findLeads(parsed: ParsedLeadQuery | ParsedQuery): Promise<FindLeadsResult> {
-  const maxLeads = getMaxLeadsConfig();
+export async function findLeads(
+  parsed: ParsedLeadQuery | ParsedQuery,
+  options: { maxLeads?: number } = {}
+): Promise<FindLeadsResult> {
+  const maxLeads = getMaxLeadsConfig(options.maxLeads);
   const useDemo = isDemoModeEnabled();
   const canonicalService = normalizeService(parsed.service);
 
@@ -173,16 +179,90 @@ export async function findLeads(parsed: ParsedLeadQuery | ParsedQuery): Promise<
     };
   }
 
-  const mapsResult = await searchScrapingdogMaps({
-    query: parsed.category,
-    country: 'India',
-    city: parsed.city,
-    locality: parsed.locality,
-    category: parsed.category,
-    service: canonicalService,
-  });
+  const queryPlans: Array<{ query: string; locality?: string }> = [
+    { query: parsed.category, locality: parsed.locality || undefined },
+  ];
 
-  if (mapsResult.error && mapsResult.leads.length === 0) {
+  if (maxLeads > 20) {
+    const extraPlans: Array<{ query: string; locality?: string }> = [];
+    if (!parsed.locality && parsed.city.toLowerCase() === 'jaipur') {
+      for (const loc of ['C-Scheme', 'Malviya Nagar', 'Vaishali Nagar', 'Mansarovar', 'Raja Park', 'Tonk Road']) {
+        extraPlans.push({ query: parsed.category, locality: loc });
+      }
+    } else {
+      if (parsed.locality) {
+        extraPlans.push({ query: parsed.category, locality: undefined });
+      }
+      extraPlans.push({ query: `best ${parsed.category}`, locality: parsed.locality || undefined });
+      extraPlans.push({ query: `top ${parsed.category}`, locality: parsed.locality || undefined });
+      extraPlans.push({ query: `${parsed.category} center`, locality: undefined });
+      extraPlans.push({ query: `${parsed.category} studio`, locality: undefined });
+    }
+    const maxPlans = Math.min(6, Math.ceil(maxLeads / 18));
+    for (const plan of extraPlans) {
+      if (queryPlans.length >= maxPlans) break;
+      const dup = queryPlans.some(
+        (existing) =>
+          existing.query.toLowerCase() === plan.query.toLowerCase() &&
+          (existing.locality || '') === (plan.locality || '')
+      );
+      if (!dup) queryPlans.push(plan);
+    }
+  }
+
+  const collectedRaw: BusinessLead[] = [];
+  let totalCreditsUsed = 0;
+  let lastError: string | undefined;
+
+  for (let pIdx = 0; pIdx < queryPlans.length; pIdx++) {
+    const plan = queryPlans[pIdx];
+    let nextPageToken: string | undefined;
+    let pageNum = 0;
+    const maxPagesPerPlan = maxLeads > 20 ? 3 : 1;
+
+    while (pageNum < maxPagesPerPlan) {
+      const prevUniqueCount = deduplicateBusinessLeads(collectedRaw).results.length;
+      if (prevUniqueCount >= maxLeads) break;
+
+      const mapsResult = await searchScrapingdogMaps({
+        query: plan.query,
+        country: 'India',
+        city: parsed.city,
+        locality: plan.locality,
+        category: parsed.category,
+        service: canonicalService,
+        pageToken: nextPageToken,
+        page: pageNum > 0 ? pageNum + 1 : undefined,
+        includePhotos: maxLeads <= 20,
+      });
+
+      totalCreditsUsed += mapsResult.creditsUsed ?? (mapsResult.leads.length > 0 ? 5 : 0);
+      if (mapsResult.error) {
+        lastError = mapsResult.error;
+      }
+      if (mapsResult.leads.length === 0) {
+        break;
+      }
+
+      collectedRaw.push(...mapsResult.leads);
+      const nextUniqueCount = deduplicateBusinessLeads(collectedRaw).results.length;
+      nextPageToken = mapsResult.nextPageToken;
+      pageNum += 1;
+
+      if (nextUniqueCount >= maxLeads) break;
+      if (nextUniqueCount === prevUniqueCount && !nextPageToken) break;
+      if (!nextPageToken && maxLeads <= 20) break;
+      if (pageNum < maxPagesPerPlan) {
+        await new Promise((r) => setTimeout(r, 800));
+      }
+    }
+
+    if (deduplicateBusinessLeads(collectedRaw).results.length >= maxLeads) {
+      break;
+    }
+  }
+
+  if (lastError && collectedRaw.length === 0) {
     return {
       leads: [],
       totalFound: 0,
@@ -190,11 +270,11 @@ export async function findLeads(parsed: ParsedLeadQuery | ParsedQuery): Promise<
       isDemo: false,
       demo: false,
       creditsUsed: 0,
-      error: sanitizeLeadFinderError(mapsResult.error),
+      error: sanitizeLeadFinderError(lastError),
     };
   }
 
-  const deduped = deduplicateBusinessLeads(mapsResult.leads).results.slice(0, maxLeads);
+  const deduped = deduplicateBusinessLeads(collectedRaw).results.slice(0, maxLeads);
   const mapped = deduped.map((item) => mapBusinessLeadToLeadScout(item, parsed));
 
   if (mapped.length > 0) {
@@ -207,7 +287,7 @@ export async function findLeads(parsed: ParsedLeadQuery | ParsedQuery): Promise<
     cached: false,
     isDemo: false,
     demo: false,
-    creditsUsed: 5,
-    error: mapsResult.error ? sanitizeLeadFinderError(mapsResult.error) : undefined,
+    creditsUsed: totalCreditsUsed,
+    error: lastError ? sanitizeLeadFinderError(lastError) : undefined,
   };
 }

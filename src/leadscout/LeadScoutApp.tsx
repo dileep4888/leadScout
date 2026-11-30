@@ -55,6 +55,8 @@ const SERVICES: LeadScoutService[] = [
   'Social media',
 ];
 
+const LEAD_COUNT_OPTIONS = [10, 20, 50, 100] as const;
+
 const EXAMPLE_CHIPS: Array<{ query: string; service: LeadScoutService }> = [
   { query: 'Jaipur ke gyms jinki website kharab hai', service: 'Website' },
   { query: 'Malviya Nagar Jaipur mein dentists without website', service: 'Website' },
@@ -102,6 +104,7 @@ function LeadScoutWorkspace({
 
   const [query, setQuery] = useState('Jaipur ke gyms jinki website kharab hai');
   const [service, setService] = useState<LeadScoutService>('Website');
+  const [maxLeads, setMaxLeads] = useState<number>(20);
   const [starting, setStarting] = useState(false);
   const [activeSearchId, setActiveSearchId] = useState<string | null>(null);
   const [activeQueryText, setActiveQueryText] = useState('');
@@ -162,11 +165,13 @@ function LeadScoutWorkspace({
   const handleSearch = async (
     e?: React.FormEvent,
     overrideQuery?: string,
-    overrideService?: LeadScoutService
+    overrideService?: LeadScoutService,
+    overrideMaxLeads?: number
   ) => {
     e?.preventDefault();
     const q = (overrideQuery ?? query).trim();
     const s = overrideService ?? service;
+    const limit = overrideMaxLeads ?? maxLeads;
     if (!q) {
       toast('Enter a Hinglish or English search query', 'error');
       return;
@@ -180,7 +185,7 @@ function LeadScoutWorkspace({
     setMeta(null);
     resetResultsUi();
     try {
-      const { searchId } = await startLeadScoutSearch(q, s);
+      const { searchId } = await startLeadScoutSearch(q, s, limit);
       setActiveSearchId(searchId);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to start search.';
@@ -584,6 +589,25 @@ function LeadScoutWorkspace({
                     placeholder="e.g. Jaipur ke gyms jinki website kharab hai"
                     className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#070C17] text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600"
                   />
+                </div>
+                <div className="shrink-0">
+                  <label htmlFor="leadscout-max-leads" className="sr-only">
+                    Number of leads
+                  </label>
+                  <select
+                    id="leadscout-max-leads"
+                    value={maxLeads}
+                    onChange={(e) => setMaxLeads(Number(e.target.value))}
+                    disabled={isBusy}
+                    aria-label="Number of leads"
+                    className="w-full sm:w-auto min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#070C17] text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer disabled:opacity-60"
+                  >
+                    {LEAD_COUNT_OPTIONS.map((count) => (
+                      <option key={count} value={count}>
+                        {count} leads
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <button
                   type="submit"

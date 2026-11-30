@@ -86,9 +86,9 @@ export function AdminLoginView({
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F6F8FB] dark:bg-[#070B14] ch-hero-ambient text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#060A13] ch-hero-ambient text-slate-900 dark:text-slate-100">
       {/* Top utility bar */}
-      <header className="h-16 px-4 sm:px-6 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-[#0B1120]/85 backdrop-blur-md flex items-center justify-between">
+      <header className="h-16 px-4 sm:px-6 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-[#060A13]/85 backdrop-blur-md flex items-center justify-between">
         <button
           type="button"
           onClick={onBackToPublic}
@@ -109,13 +109,13 @@ export function AdminLoginView({
 
       {/* Main Admin Auth Card */}
       <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
-        <div className="w-full max-w-md rounded-2xl border border-slate-200/90 dark:border-slate-800/90 bg-white dark:bg-[#10182B] p-6 sm:p-8 shadow-2xl shadow-slate-900/5 dark:shadow-black/50 space-y-6">
+        <div className="w-full max-w-md rounded-2xl border border-slate-200/90 dark:border-slate-800/80 bg-white dark:bg-[#0F172A] p-6 sm:p-8 shadow-sm space-y-6">
           <div className="flex items-start gap-3.5">
             <div className="w-11 h-11 rounded-xl bg-violet-600/10 dark:bg-violet-500/15 border border-violet-500/30 flex items-center justify-center shrink-0">
               <Shield className="w-5 h-5 text-violet-600 dark:text-violet-400" />
             </div>
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-violet-600 dark:text-violet-400">
+              <p className="text-xs font-semibold text-violet-600 dark:text-violet-400">
                 ClientHunt AI · Admin Console
               </p>
               <h1 className="mt-0.5 text-2xl font-bold text-slate-950 dark:text-white">

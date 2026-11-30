@@ -50,11 +50,16 @@ export interface FindLeadsResponse {
 
 export async function findLeadScoutLeads(
   query: string,
-  service: LeadScoutService
+  service: LeadScoutService,
+  maxLeads?: number
 ): Promise<FindLeadsResponse> {
   return leadScoutFetch<FindLeadsResponse>('/api/leadscout/find', {
     method: 'POST',
-    body: JSON.stringify({ query, service }),
+    body: JSON.stringify({
+      query,
+      service,
+      ...(typeof maxLeads === 'number' ? { maxLeads } : {}),
+    }),
   });
 }
 
@@ -142,11 +147,16 @@ export interface LeadScoutSearchSnapshot {
 
 export async function startLeadScoutSearch(
   query: string,
-  service: LeadScoutService
+  service: LeadScoutService,
+  maxLeads?: number
 ): Promise<{ searchId: string }> {
   return leadScoutFetch<{ searchId: string }>('/api/leadscout/search', {
     method: 'POST',
-    body: JSON.stringify({ query, service }),
+    body: JSON.stringify({
+      query,
+      service,
+      ...(typeof maxLeads === 'number' ? { maxLeads } : {}),
+    }),
   });
 }
 

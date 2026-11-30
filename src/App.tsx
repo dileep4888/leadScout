@@ -122,7 +122,7 @@ function AppRouter() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F6F8FB] dark:bg-[#070B14]">
+      <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] dark:bg-[#060A13]">
         <div className="text-center space-y-3">
           <div className="w-8 h-8 rounded-full border-2 border-blue-600 border-t-transparent animate-spin mx-auto" />
           <p className="text-sm text-slate-600 dark:text-slate-300">Loading ClientHunt AI...</p>
@@ -134,8 +134,8 @@ function AppRouter() {
   // Suspended account safeguard
   if (firebaseUser && account?.status === 'suspended') {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F6F8FB] dark:bg-[#070B14] p-6">
-        <div className="max-w-md w-full rounded-xl border border-rose-200 dark:border-rose-900 bg-white dark:bg-[#10182B] p-8 text-center shadow-sm">
+      <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] dark:bg-[#060A13] p-6">
+        <div className="max-w-md w-full rounded-xl border border-rose-200 dark:border-rose-900 bg-white dark:bg-[#0F172A] p-8 text-center shadow-sm">
           <h1 className="text-xl font-bold text-rose-600">Account Suspended</h1>
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
             This account has been suspended by an administrator. Contact support@clienthunt.ai for assistance.
@@ -411,7 +411,7 @@ function AppRouter() {
 
   // Public Website Pages
   return (
-    <div className="min-h-screen flex flex-col bg-[#F6F8FB] dark:bg-[#070B14]">
+    <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#060A13]">
       <PublicHeader
         currentPage={publicPage}
         onNavigate={setPublicPage}

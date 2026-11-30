@@ -104,18 +104,17 @@ export function DashboardShell({
   const activeNav = navItems.find((n) => n.id === activeTab);
 
   return (
-    <div className="min-h-screen flex bg-[#F6F8FB] dark:bg-[#070B14] text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen flex bg-[#F8FAFC] dark:bg-[#060A13] text-slate-900 dark:text-slate-100">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-60 lg:shrink-0 border-r border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#0B1120]">
+      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 border-r border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#0B1120]">
         <div className="h-14 px-5 flex items-center justify-between border-b border-slate-200/80 dark:border-slate-800/80">
           <button
             onClick={onBackToPublic}
-            className="text-base font-bold tracking-tight text-slate-950 dark:text-white whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-2"
+            className="font-display text-base font-bold tracking-tight text-slate-950 dark:text-white whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <span className="w-2 h-2 rounded-full bg-blue-600 dark:bg-blue-500" aria-hidden="true" />
-            <span>ClientHunt AI</span>
+            ClientHunt AI
           </button>
-          <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
+          <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 truncate ml-2">
             {roleLabel}
           </span>
         </div>
@@ -197,8 +196,7 @@ export function DashboardShell({
           <div className="fixed inset-0 bg-slate-950/60" onClick={() => setMobileMenuOpen(false)} />
           <aside className="relative z-10 w-72 max-w-[85vw] bg-white dark:bg-[#0B1120] h-full flex flex-col border-r border-slate-200 dark:border-slate-800">
             <div className="h-14 px-4 flex items-center justify-between border-b border-slate-200 dark:border-slate-800">
-              <span className="font-bold text-slate-950 dark:text-white flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-blue-600 dark:bg-blue-500" aria-hidden="true" />
+              <span className="font-display font-bold text-slate-950 dark:text-white">
                 ClientHunt AI
               </span>
               <button onClick={() => setMobileMenuOpen(false)} className="p-1.5 text-slate-500">

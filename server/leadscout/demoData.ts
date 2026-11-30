@@ -221,7 +221,70 @@ export function getDemoBusinessLeads(
           ? '/src/assets/images/demo_boutique_studio_1795950034186.jpg'
           : '/src/assets/images/jaipur_business_district_1795720231487.jpg';
 
-  return templates.slice(0, maxLeads).map((item, idx) => ({
+  const clampedMax = Math.max(1, Math.min(100, Math.floor(maxLeads || 20)));
+  const localitiesPool = [
+    locality,
+    'Vaishali Nagar',
+    'C-Scheme',
+    'Mansarovar',
+    'Raja Park',
+    'Tonk Road',
+    'Bani Park',
+    'Civil Lines',
+    'Station Road',
+    'Shastri Nagar',
+    'JLN Marg',
+    'MI Road',
+  ];
+  const prefixes = [
+    'Prime',
+    'Urban',
+    'Apex',
+    'Metro',
+    'Royal',
+    'Shree',
+    'Elite',
+    'Nirman',
+    'Spark',
+    'Zenith',
+    'Veda',
+    'Surya',
+  ];
+  const suffixes = isGym
+    ? ['Fitness', 'Gym & CrossFit', 'Strength Studio', 'Wellness Club', 'Health Arena']
+    : isDentist
+      ? ['Dental Care', 'Implant Studio', 'Orthodontics', 'Dental Clinic', 'Smile Center']
+      : isCafe
+        ? ['Cafe & Roasters', 'Coffee House', 'Bistro', 'Tea Lounge', 'Kitchen']
+        : isSalon
+          ? ['Salon & Spa', 'Beauty Studio', 'Hair Lounge', 'Makeover Studio', 'Grooming']
+          : ['Studio', 'Center', 'Hub', 'Enterprises', 'Services'];
+
+  const allTemplates = [...templates];
+  let extraIdx = 0;
+  while (allTemplates.length < clampedMax) {
+    const locName = localitiesPool[extraIdx % localitiesPool.length];
+    const prefix = prefixes[extraIdx % prefixes.length];
+    const suffix = suffixes[Math.floor(extraIdx / prefixes.length) % suffixes.length];
+    const numSuffix = extraIdx >= prefixes.length * suffixes.length ? ` ${extraIdx + 1}` : '';
+    const hasSite = extraIdx % 3 !== 0;
+    const isHttps = extraIdx % 5 === 0;
+    const slug = `${prefix}${suffix}${extraIdx + 1}`.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const phoneDigits = String(9829000000 + ((extraIdx * 7919 + 12345) % 89999999)).slice(0, 10);
+    allTemplates.push({
+      name: `${locName} ${prefix} ${suffix}${numSuffix}`,
+      area: `${locName}, ${city}`,
+      phone: extraIdx % 7 === 6 ? undefined : `+91 ${phoneDigits.slice(0, 5)} ${phoneDigits.slice(5)}`,
+      website: hasSite
+        ? `${isHttps ? 'https' : 'http'}://${slug}.example.in`
+        : undefined,
+      rating: Number((3.8 + ((extraIdx * 3) % 11) * 0.1).toFixed(1)),
+      reviews: 12 + ((extraIdx * 17) % 135),
+    });
+    extraIdx += 1;
+  }
+
+  return allTemplates.slice(0, clampedMax).map((item, idx) => ({
     id: `demo_${citySlug}_${catSlug}_${idx + 1}`,
     providerId: `demo_place_${citySlug}_${catSlug}_${idx + 1}`,
     businessName: item.name,

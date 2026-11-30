@@ -343,6 +343,10 @@ export function getFailedRequestLogs(): FailedRequestLog[] {
   return [...failedRequestLogs];
 }
 
+export function clearFailedRequestLogs(): void {
+  failedRequestLogs.length = 0;
+}
+
 export function recordProviderUsage(
   id: ProviderId,
   success: boolean,
@@ -371,7 +375,7 @@ export function recordProviderUsage(
 
 export function updateProviderConfig(
   id: ProviderId,
-  updates: { enabled?: boolean; apiKey?: string; dailyQuotaLimit?: number }
+  updates: { enabled?: boolean; apiKey?: string; clearApiKey?: boolean; dailyQuotaLimit?: number }
 ): ProviderHealth {
   const s = providerStates[id];
   if (typeof updates.enabled === 'boolean') {
@@ -381,11 +385,16 @@ export function updateProviderConfig(
     s.dailyQuotaLimit = Math.floor(updates.dailyQuotaLimit);
   }
   // Never allow overriding GEMINI_API_KEY from UI
-  if (id !== 'gemini' && id !== 'openstreetmap' && typeof updates.apiKey === 'string') {
-    const trimmed = updates.apiKey.trim();
-    s.runtimeKeyOverride = trimmed.length > 0 ? trimmed : null;
-    if (trimmed.length > 0) {
+  if (id !== 'gemini' && id !== 'openstreetmap') {
+    if (updates.clearApiKey === true) {
+      s.runtimeKeyOverride = null;
       s.lastError = null;
+    } else if (typeof updates.apiKey === 'string') {
+      const trimmed = updates.apiKey.trim();
+      s.runtimeKeyOverride = trimmed.length > 0 ? trimmed : null;
+      if (trimmed.length > 0) {
+        s.lastError = null;
+      }
     }
   }
   searchCache.clear();
@@ -441,6 +450,10 @@ export function setCachedResult<T>(key: string, data: T, ttlMs = 5 * 60 * 1000):
 
 export function clearSearchCache(): void {
   searchCache.clear();
+}
+
+export function getCacheEntryCount(): number {
+  return searchCache.size;
 }
 
 // SSRF guard for external URLs

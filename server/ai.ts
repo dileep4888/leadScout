@@ -29,6 +29,10 @@ export function getAiTelemetry(): AiTelemetryEntry[] {
   return [...aiTelemetryLog];
 }
 
+export function clearAiTelemetry(): void {
+  aiTelemetryLog.length = 0;
+}
+
 export const PRIMARY_GEMINI_MODEL = 'gemini-4-hydrogen';
 export const FALLBACK_GEMINI_MODEL = 'gemini-3.1-flash-lite';
 

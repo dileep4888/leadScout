@@ -7,7 +7,7 @@ import type {
 } from '../../src/types/leadscout.ts';
 import { getCachedResult, setCachedResult } from '../providers/types.ts';
 import { analyzeLeadScoutWebsites } from './analyzeWebsites.ts';
-import { findLeads, isDemoModeEnabled } from './findLeads.ts';
+import { findLeads, getMaxLeadsConfig, isDemoModeEnabled } from './findLeads.ts';
 import { generateOutreachMessagesBatch } from './messageWriter.ts';
 import { normalizeService, parseQuery } from './parseQuery.ts';
 import { buildTemplateExplanation, scoreAndExplainLeads, scoreSingleLead } from './scoreLeads.ts';
@@ -57,7 +57,7 @@ function emitJobEvent(job: InternalJob, event: LeadScoutStreamEvent): void {
   }
 }
 
-function buildPipelineCacheKey(parsed: ParsedLeadQuery): string {
+function buildPipelineCacheKey(parsed: ParsedLeadQuery, maxLeads: number): string {
   return [
     'leadscout:pipeline:v1',
     isDemoModeEnabled() ? 'demo' : 'live',
@@ -68,22 +68,25 @@ function buildPipelineCacheKey(parsed: ParsedLeadQuery): string {
     parsed.intent,
     parsed.minRating ?? '',
     parsed.maxReviews ?? '',
+    maxLeads,
   ].join(':');
 }
 
 async function runLeadScoutJob(
   job: InternalJob,
   rawQuery: string,
-  service: LeadScoutService
+  service: LeadScoutService,
+  maxLeads?: number
 ): Promise<void> {
   try {
+    const resolvedMaxLeads = getMaxLeadsConfig(maxLeads);
     // Step 1: Parse Hinglish / English query
     const parsed = await parseQuery(rawQuery, service);
     job.parsed = parsed;
     emitJobEvent(job, { type: 'parsed', parsed });
 
     // Check 24h full pipeline cache (zero Scrapingdog credits + instant replay)
-    const pipelineKey = buildPipelineCacheKey(parsed);
+    const pipelineKey = buildPipelineCacheKey(parsed, resolvedMaxLeads);
     const cachedPipeline = getCachedResult<{
       leads: LeadScoutLead[];
       isDemo: boolean;
@@ -118,7 +121,7 @@ async function runLeadScoutJob(
     }
 
     // Step 2: Discover Google Maps leads (or demo leads)
-    const found = await findLeads(parsed);
+    const found = await findLeads(parsed, { maxLeads: resolvedMaxLeads });
     job.isDemo = found.isDemo;
     job.creditsUsed += found.creditsUsed;
 
@@ -219,7 +222,8 @@ async function runLeadScoutJob(
 
 export function createLeadScoutSearchJob(
   query: string,
-  rawService?: string
+  rawService?: string,
+  maxLeads?: number
 ): string {
   pruneExpiredJobs();
   const service = normalizeService(rawService);
@@ -236,7 +240,7 @@ export function createLeadScoutSearchJob(
     listeners: new Set(),
   };
   jobStore.set(id, job);
-  void runLeadScoutJob(job, query, service);
+  void runLeadScoutJob(job, query, service, maxLeads);
   return id;
 }
 
