@@ -38,6 +38,7 @@ export function BusinessExplorerView({
   onAnalyzeLead: (lead: BusinessLead) => void;
 }) {
   const [search, setSearch] = useState('');
+  const [hasLiveResults, setHasLiveResults] = useState(false);
   const [city, setCity] = useState('Jaipur');
   const [viewMode, setViewMode] = useState<'map' | 'list'>('map');
   const [leads, setLeads] = useState<BusinessLead[]>(DEMO_BUSINESS_LEADS);
@@ -47,6 +48,8 @@ export function BusinessExplorerView({
   const searchOsmLive = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    const trimmedCity = city.trim() || 'Jaipur';
+    const isRajasthanCity = /jaipur|udaipur|jodhpur|kota|ajmer|bikaner/i.test(trimmedCity);
     try {
       const data = await apiFetch<{
         leads: BusinessLead[];
@@ -54,18 +57,19 @@ export function BusinessExplorerView({
       }>('/api/discovery/businesses', {
         method: 'POST',
         body: JSON.stringify({
-          query: search || 'Business',
+          query: search.trim() || 'Business',
           country: 'India',
-          state: 'Rajasthan',
-          city: city || 'Jaipur',
-          category: search || 'Businesses',
+          state: isRajasthanCity ? 'Rajasthan' : '',
+          city: trimmedCity,
+          category: search.trim() || 'Businesses',
           service: 'Digital Presence',
           includeOsm: true,
         }),
       });
       if (data.leads && data.leads.length > 0) {
         setLeads(data.leads);
-        toast(`Plotted ${data.leads.length} businesses in ${city}`, 'success');
+        setHasLiveResults(true);
+        toast(`Plotted ${data.leads.length} businesses in ${trimmedCity}`, 'success');
       } else {
         const errMsg = (data.providers || [])
           .filter((p) => p.error)
@@ -84,15 +88,17 @@ export function BusinessExplorerView({
     }
   };
 
-  const filtered = leads.filter((l) => {
-    const q = search.trim().toLowerCase();
-    return (
-      !q ||
-      l.businessName.toLowerCase().includes(q) ||
-      l.category.toLowerCase().includes(q) ||
-      l.location.toLowerCase().includes(q)
-    );
-  });
+  const filtered = hasLiveResults
+    ? leads
+    : leads.filter((l) => {
+        const q = search.trim().toLowerCase();
+        return (
+          !q ||
+          l.businessName.toLowerCase().includes(q) ||
+          l.category.toLowerCase().includes(q) ||
+          l.location.toLowerCase().includes(q)
+        );
+      });
 
   return (
     <div className="space-y-6">
@@ -153,7 +159,19 @@ export function BusinessExplorerView({
       </form>
 
       {viewMode === 'map' ? (
-        <LeafletMap leads={filtered} onSelectLead={onAnalyzeLead} heightClass="h-[520px]" />
+        <LeafletMap
+          leads={filtered}
+          onSelectLead={onAnalyzeLead}
+          heightClass="h-[520px]"
+          cityHint={city}
+          emptyHint={
+            hasLiveResults
+              ? `No pinned businesses returned for "${search || 'Business'}" in ${city} — try another keyword or city.`
+              : search.trim()
+                ? `No sample leads match "${search.trim()}" — click "Search Live Map" to fetch live businesses.`
+                : undefined
+          }
+        />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filtered.map((lead) => (

@@ -1441,7 +1441,7 @@ export function DiscoverLeadsView({
           </p>
         </div>
       ) : viewMode === 'map' ? (
-        <LeafletMap leads={filtered} onSelectLead={(l) => setSelectedLead(l)} heightClass="h-[520px]" />
+        <LeafletMap leads={filtered} onSelectLead={(l) => setSelectedLead(l)} heightClass="h-[520px]" cityHint={city} />
       ) : (
         <div className="space-y-5">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">

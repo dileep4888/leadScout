@@ -319,16 +319,8 @@ export function registerLeadScoutRoutes(app: Express): void {
       return;
     }
 
-    const sub = subscribeToLeadScoutJob(id, (event: LeadScoutStreamEvent) => {
-      if (res.writableEnded) return;
-      res.write(`data: ${JSON.stringify(event)}\n\n`);
-      if (event.type === 'done' || event.type === 'error') {
-        cleanup();
-        res.end();
-      }
-    });
-
-    if (!sub) {
+    const existing = getLeadScoutJobSnapshot(id);
+    if (!existing) {
       res.status(404).json({ error: 'Search job not found or expired.' });
       return;
     }
@@ -339,26 +331,69 @@ export function registerLeadScoutRoutes(app: Express): void {
     res.setHeader('X-Accel-Buffering', 'no');
     res.flushHeaders?.();
 
+    let closed = false;
+    let replayedCount = 0;
+    let unsubscribeFn = () => {};
+
     const keepalive = setInterval(() => {
-      if (!res.writableEnded) {
+      if (!closed && !res.writableEnded) {
         res.write(': keepalive\n\n');
       }
     }, 15000);
 
     const cleanup = () => {
+      if (closed) return;
+      closed = true;
       clearInterval(keepalive);
-      sub.unsubscribe();
+      unsubscribeFn();
     };
 
     req.on('close', cleanup);
 
+    const pendingLive: LeadScoutStreamEvent[] = [];
+    let replayFinished = false;
+
+    const sub = subscribeToLeadScoutJob(id, (event: LeadScoutStreamEvent) => {
+      if (closed || res.writableEnded) return;
+      if (!replayFinished) {
+        pendingLive.push(event);
+        return;
+      }
+      res.write(`data: ${JSON.stringify(event)}\n\n`);
+      if (event.type === 'done' || event.type === 'error') {
+        cleanup();
+        if (!res.writableEnded) res.end();
+      }
+    });
+
+    if (!sub) {
+      cleanup();
+      if (!res.writableEnded) res.end();
+      return;
+    }
+    unsubscribeFn = sub.unsubscribe;
+
     for (const pastEvent of sub.snapshot.events) {
-      if (!res.writableEnded) {
-        res.write(`data: ${JSON.stringify(pastEvent)}\n\n`);
+      if (closed || res.writableEnded) break;
+      res.write(`data: ${JSON.stringify(pastEvent)}\n\n`);
+      replayedCount += 1;
+    }
+    replayFinished = true;
+
+    for (const evt of pendingLive) {
+      if (closed || res.writableEnded) break;
+      res.write(`data: ${JSON.stringify(evt)}\n\n`);
+      if (evt.type === 'done' || evt.type === 'error') {
+        cleanup();
+        if (!res.writableEnded) res.end();
+        return;
       }
     }
 
-    if (sub.snapshot.status === 'done' || sub.snapshot.status === 'error') {
+    if (
+      replayedCount >= sub.snapshot.events.length &&
+      (sub.snapshot.status === 'done' || sub.snapshot.status === 'error')
+    ) {
       cleanup();
       if (!res.writableEnded) {
         res.end();

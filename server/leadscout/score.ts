@@ -1,4 +1,5 @@
-import { GoogleGenAI, Type } from '@google/genai';
+import { Type } from '@google/genai';
+import { callGeminiWithFallback, safeParseGeminiJson, sanitizeGeminiError } from '../ai.ts';
 import { isProviderConfigured, isProviderEnabled, recordProviderUsage } from '../providers/types.ts';
 import type {
   Confidence,
@@ -329,11 +330,6 @@ export async function generateExplanations(
   }));
 
   try {
-    const ai = new GoogleGenAI({
-      apiKey,
-      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-    });
-
     const prompt = `You are writing short, factual sales opportunity notes for an Indian freelancer offering "${service.replace('_', ' ')}" services.
 For each lead below, write a concise 2 to 3 line explanation (max 45 words) of WHY this business is or isn't a good sales opportunity based ONLY on the facts supplied.
 CRITICAL RULES:
@@ -345,34 +341,30 @@ CRITICAL RULES:
 Leads:
 ${JSON.stringify(compactFacts)}`;
 
-    const response = await Promise.race([
-      ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                id: { type: Type.STRING },
-                explanation: { type: Type.STRING },
+    const { result: response, modelUsed } = await callGeminiWithFallback(
+      (ai, model) =>
+        ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  id: { type: Type.STRING },
+                  explanation: { type: Type.STRING },
+                },
               },
             },
           },
-        },
-      }),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('Gemini explanation batch timeout')), 25000)
-      ),
-    ]);
+        }),
+      { timeoutMs: 22000 }
+    );
 
-    recordProviderUsage('gemini', true, 1, undefined, { endpoint: 'leadscout_explanations' });
-    const parsed = JSON.parse((response.text ?? '[]').trim()) as Array<{
-      id?: string;
-      explanation?: string;
-    }>;
+    recordProviderUsage('gemini', true, 1, undefined, { endpoint: `leadscout_explanations:${modelUsed}` });
+    const parsed = safeParseGeminiJson<Array<{ id?: string; explanation?: string }>>(response.text, []);
 
     const byId = new Map<string, string>();
     if (Array.isArray(parsed)) {
@@ -388,7 +380,7 @@ ${JSON.stringify(compactFacts)}`;
       explanation: byId.get(lead.id) || buildFallbackExplanation(lead, service),
     }));
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Explanation batch failed';
+    const msg = sanitizeGeminiError(err, 'Explanation batch failed');
     recordProviderUsage('gemini', false, 0, msg, { endpoint: 'leadscout_explanations' });
     return fallbackAll();
   }

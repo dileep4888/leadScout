@@ -170,7 +170,7 @@ export async function searchFoursquarePlaces(params: {
     return { configured: true, enabled: true, leads: [], error: 'Foursquare daily quota reached.' };
   }
 
-  const key = getProviderKey('foursquare');
+  const key = getProviderKey('foursquare').replace(/^["']|["']$/g, '').replace(/^Bearer\s+/i, '').trim();
 
   const queryPlacesEndpoint = async (endpointUrl: string, headers: Record<string, string>) => {
     const url = new URL(endpointUrl);
@@ -188,13 +188,13 @@ export async function searchFoursquarePlaces(params: {
   };
 
   try {
-    // Support modern Foursquare Places Service Keys first; fall back to legacy v3 only if 401/403 with fsq3 key
+    // Support modern Foursquare Places Service Keys first; fall back to legacy v3 if 401/403
     let res = await queryPlacesEndpoint('https://places-api.foursquare.com/places/search', {
       Authorization: `Bearer ${key}`,
       'X-Places-Api-Version': '2025-06-17',
       Accept: 'application/json',
     });
-    if ((res.status === 401 || res.status === 403) && key.startsWith('fsq3')) {
+    if (res.status === 401 || res.status === 403) {
       res = await queryPlacesEndpoint('https://api.foursquare.com/v3/places/search', {
         Authorization: key,
         Accept: 'application/json',
@@ -295,7 +295,7 @@ export async function verifyDomainWithHunter(domain: string): Promise<{
     return { configured: true, emails: [], error: 'Hunter.io daily quota reached.' };
   }
 
-  const key = getProviderKey('hunter');
+  const key = getProviderKey('hunter').replace(/^["']|["']$/g, '').trim();
   const url = new URL('https://api.hunter.io/v2/domain-search');
   url.searchParams.set('domain', domain);
   url.searchParams.set('api_key', key);
@@ -341,6 +341,80 @@ export async function verifyDomainWithHunter(domain: string): Promise<{
   }
 }
 
+export async function extractDomainEmailsFromWebsite(
+  domain: string
+): Promise<Array<{ email: string; confidence: number; type: string; verificationStatus: 'verified' | 'unverified' }>> {
+  const cleanDomain = domain.trim().toLowerCase().replace(/^www\./, '');
+  if (!cleanDomain || cleanDomain.includes('/') || cleanDomain.includes(' ')) return [];
+  const candidateUrls = [
+    `https://${cleanDomain}`,
+    `https://${cleanDomain}/contact`,
+    `https://${cleanDomain}/contact-us`,
+    `https://www.${cleanDomain}/contact`,
+  ];
+  const found = new Map<string, { confidence: number; type: string }>();
+  const mailtoRe = /mailto:([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/gi;
+  const emailRe = /\b([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})\b/g;
+
+  const isValidPublicEmail = (email: string) => {
+    const lower = email.toLowerCase();
+    if (lower.length > 100) return false;
+    if (/\.(png|jpg|jpeg|gif|svg|webp|woff2?|css|js|ico|pdf)$/i.test(lower)) return false;
+    if (/(example\.com|sentry\.io|wixpress\.com|schema\.org|w3\.org|noreply|no-reply|donotreply)/i.test(lower)) {
+      return false;
+    }
+    return true;
+  };
+
+  for (const targetUrl of candidateUrls) {
+    if (!isSafePublicUrl(targetUrl)) continue;
+    try {
+      const res = await fetch(targetUrl, {
+        headers: {
+          'User-Agent': 'ClientHuntAI-ContactLookup/1.0 (+https://clienthunt.ai)',
+          Accept: 'text/html,application/xhtml+xml',
+        },
+        redirect: 'follow',
+        signal: AbortSignal.timeout(7000),
+      });
+      if (!res.ok) continue;
+      const html = (await res.text()).slice(0, 300_000);
+      let m: RegExpExecArray | null;
+      mailtoRe.lastIndex = 0;
+      emailRe.lastIndex = 0;
+      while ((m = mailtoRe.exec(html)) !== null) {
+        const email = m[1]?.trim().toLowerCase();
+        if (email && isValidPublicEmail(email)) {
+          const sameDomain = email.endsWith(`@${cleanDomain}`) || email.endsWith(`.${cleanDomain}`);
+          found.set(email, { confidence: sameDomain ? 88 : 72, type: 'generic' });
+        }
+      }
+      while ((m = emailRe.exec(html)) !== null) {
+        const email = m[1]?.trim().toLowerCase();
+        if (email && isValidPublicEmail(email) && !found.has(email)) {
+          const sameDomain = email.endsWith(`@${cleanDomain}`) || email.endsWith(`.${cleanDomain}`);
+          if (sameDomain) {
+            found.set(email, { confidence: 78, type: 'generic' });
+          }
+        }
+      }
+      if (found.size > 0) break;
+    } catch {
+      // ignore unreachable subpage
+    }
+  }
+
+  return Array.from(found.entries())
+    .sort((a, b) => b[1].confidence - a[1].confidence)
+    .slice(0, 5)
+    .map(([email, meta]) => ({
+      email,
+      confidence: meta.confidence,
+      type: meta.type,
+      verificationStatus: 'unverified' as const,
+    }));
+}
+
 export async function searchBraveWeb(query: string): Promise<{
   configured: boolean;
   enabled: boolean;
@@ -358,7 +432,7 @@ export async function searchBraveWeb(query: string): Promise<{
   if (!canConsumeQuota('brave')) {
     return { configured: true, enabled: true, results: [], error: 'Brave Search daily quota reached.' };
   }
-  const key = getProviderKey('brave');
+  const key = getProviderKey('brave').replace(/^["']|["']$/g, '').replace(/^Bearer\s+/i, '').trim();
   const url = new URL('https://api.search.brave.com/res/v1/web/search');
   url.searchParams.set('q', query);
   url.searchParams.set('count', '10');

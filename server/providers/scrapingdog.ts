@@ -47,9 +47,65 @@ interface ScrapingdogMapsResult {
   images?: unknown[];
   media?: unknown[];
   gps_coordinates?: {
-    latitude?: number;
-    longitude?: number;
+    latitude?: number | string;
+    longitude?: number | string;
   };
+  coordinates?: {
+    latitude?: number | string;
+    longitude?: number | string;
+    lat?: number | string;
+    lng?: number | string;
+  };
+  latitude?: number | string;
+  longitude?: number | string;
+  lat?: number | string;
+  lng?: number | string;
+}
+
+function toFiniteCoord(val: unknown): number | undefined {
+  if (typeof val === 'number' && Number.isFinite(val)) return val;
+  if (typeof val === 'string' && val.trim()) {
+    const n = Number(val.trim());
+    if (Number.isFinite(n)) return n;
+  }
+  return undefined;
+}
+
+function extractCoordinatesFromPlace(item: ScrapingdogMapsResult): {
+  latitude?: number;
+  longitude?: number;
+} {
+  let lat =
+    toFiniteCoord(item.gps_coordinates?.latitude) ??
+    toFiniteCoord(item.coordinates?.latitude ?? item.coordinates?.lat) ??
+    toFiniteCoord(item.latitude ?? item.lat);
+  let lng =
+    toFiniteCoord(item.gps_coordinates?.longitude) ??
+    toFiniteCoord(item.coordinates?.longitude ?? item.coordinates?.lng) ??
+    toFiniteCoord(item.longitude ?? item.lng);
+
+  if ((lat === undefined || lng === undefined) && typeof item.google_maps_url === 'string') {
+    const atMatch = item.google_maps_url.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+    const dataMatch = item.google_maps_url.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/);
+    const match = dataMatch || atMatch;
+    if (match) {
+      lat = Number(match[1]);
+      lng = Number(match[2]);
+    }
+  }
+
+  if (
+    lat !== undefined &&
+    lng !== undefined &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lng >= -180 &&
+    lng <= 180 &&
+    !(lat === 0 && lng === 0)
+  ) {
+    return { latitude: lat, longitude: lng };
+  }
+  return {};
 }
 
 interface ScrapingdogGoogleResult {
@@ -532,6 +588,7 @@ export async function searchScrapingdogMaps(params: {
         ? `https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(item.place_id)}`
         : undefined;
       const photos = extractNormalizedPhotos(item);
+      const coords = extractCoordinatesFromPlace(item);
       return {
         id: sanitizeLeadId('gm_maps', item.place_id || item.data_id, idx),
         businessName: (item.title || 'Unnamed Business').slice(0, 190),
@@ -550,8 +607,8 @@ export async function searchScrapingdogMaps(params: {
         dataId: item.data_id ? String(item.data_id).slice(0, 140) : undefined,
         photoUrl: photos[0],
         photos: photos.length > 0 ? photos : undefined,
-        latitude: item.gps_coordinates?.latitude,
-        longitude: item.gps_coordinates?.longitude,
+        latitude: coords.latitude,
+        longitude: coords.longitude,
         rating: item.rating,
         reviewCount: item.reviews,
         openingHours: Array.isArray(item.hours) ? item.hours.slice(0, 7) : item.open_state ? [item.open_state] : undefined,
@@ -799,6 +856,7 @@ export async function enrichPlaceWithGoogleMapsPlaces(params: {
       }
     }
 
+    const placeCoords = extractCoordinatesFromPlace(place as ScrapingdogMapsResult);
     const enriched: Partial<BusinessLead> = {
       businessName: place.title || params.businessName,
       address: place.address || undefined,
@@ -813,8 +871,8 @@ export async function enrichPlaceWithGoogleMapsPlaces(params: {
       openingHours,
       rating: typeof place.rating === 'number' ? place.rating : undefined,
       reviewCount: typeof place.reviews === 'number' ? place.reviews : undefined,
-      latitude: place.gps_coordinates?.latitude,
-      longitude: place.gps_coordinates?.longitude,
+      latitude: placeCoords.latitude,
+      longitude: placeCoords.longitude,
       source: 'Google Maps Places',
       placesEnriched: true,
       placesEnrichedAt: now,
@@ -979,7 +1037,11 @@ export async function searchScrapingdogGoogle(params: {
   url.searchParams.set('page', String(params.page ?? 0));
 
   try {
-    const res = await fetch(url.toString(), { signal: AbortSignal.timeout(SCRAPINGDOG_TIMEOUT_MS) });
+    let res = await fetch(url.toString(), { signal: AbortSignal.timeout(SCRAPINGDOG_TIMEOUT_MS) });
+    if (res.status === 202) {
+      await sleep(2500);
+      res = await fetch(url.toString(), { signal: AbortSignal.timeout(SCRAPINGDOG_TIMEOUT_MS) });
+    }
     if (!res.ok) {
       const text = await res.text();
       const msg = `Scrapingdog Search HTTP ${res.status}: ${text.slice(0, 160)}`;
@@ -1310,7 +1372,11 @@ export async function searchLinkedInJobs(params: {
   url.searchParams.set('page', String(params.page ?? 1));
 
   try {
-    const res = await fetch(url.toString(), { signal: AbortSignal.timeout(SCRAPINGDOG_TIMEOUT_MS) });
+    let res = await fetch(url.toString(), { signal: AbortSignal.timeout(SCRAPINGDOG_TIMEOUT_MS) });
+    if (res.status === 202) {
+      await sleep(2500);
+      res = await fetch(url.toString(), { signal: AbortSignal.timeout(SCRAPINGDOG_TIMEOUT_MS) });
+    }
     if (!res.ok) {
       const text = await res.text();
       const msg = `LinkedIn Jobs HTTP ${res.status}: ${text.slice(0, 160)}`;

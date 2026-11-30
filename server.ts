@@ -38,6 +38,7 @@ import {
   fetchOfficialScholarshipPageText,
 } from './server/providers/scholarships.ts';
 import {
+  extractDomainEmailsFromWebsite,
   searchBraveWeb,
   searchFoursquarePlaces,
   searchOpenStreetMapBusinesses,
@@ -91,6 +92,96 @@ async function startServer() {
   // Health endpoint
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, timestamp: new Date().toISOString() });
+  });
+
+  // Same-origin cached map tile proxy (avoids third-party blank/watermark tiles & iframe referrer blocks)
+  const mapTileCache = new Map<string, { buf: Buffer; contentType: string; expiresAt: number }>();
+  const MAP_TILE_TTL_MS = 24 * 60 * 60 * 1000;
+  const MAP_TILE_MAX_ENTRIES = 1500;
+
+  app.get('/api/map/tiles/:z/:x/:y.png', async (req, res) => {
+    const z = Number(req.params.z);
+    const x = Number(req.params.x);
+    const y = Number(req.params.y);
+    if (
+      !Number.isInteger(z) ||
+      !Number.isInteger(x) ||
+      !Number.isInteger(y) ||
+      z < 0 ||
+      z > 19
+    ) {
+      res.status(400).send('Invalid tile coordinates');
+      return;
+    }
+    const maxCoord = 1 << z;
+    if (x < 0 || x >= maxCoord || y < 0 || y >= maxCoord) {
+      res.status(400).send('Tile coordinates out of range');
+      return;
+    }
+
+    const cacheKey = `${z}/${x}/${y}`;
+    const now = Date.now();
+    const cached = mapTileCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+      res.setHeader('Content-Type', cached.contentType);
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.send(cached.buf);
+      return;
+    }
+
+    const sources = [
+      {
+        url: `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
+        headers: {
+          'User-Agent': 'ClientHuntAI/1.0 (https://clienthunt.ai)',
+          Accept: 'image/png,image/webp,image/*,*/*;q=0.8',
+        },
+      },
+      {
+        url: `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`,
+        headers: {
+          'User-Agent': 'ClientHuntAI/1.0 (https://clienthunt.ai)',
+          Accept: 'image/jpeg,image/png,image/*,*/*;q=0.8',
+        },
+      },
+    ];
+
+    for (const src of sources) {
+      try {
+        const upstream = await fetch(src.url, {
+          headers: src.headers,
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!upstream.ok || upstream.headers.get('x-blocked')) {
+          continue;
+        }
+        const contentType = upstream.headers.get('content-type') || 'image/png';
+        if (!contentType.startsWith('image/')) {
+          continue;
+        }
+        const buf = Buffer.from(await upstream.arrayBuffer());
+        if (buf.length < 100) {
+          continue;
+        }
+        if (mapTileCache.size >= MAP_TILE_MAX_ENTRIES) {
+          const oldestKey = mapTileCache.keys().next().value;
+          if (oldestKey) mapTileCache.delete(oldestKey);
+        }
+        mapTileCache.set(cacheKey, {
+          buf,
+          contentType,
+          expiresAt: now + MAP_TILE_TTL_MS,
+        });
+        res.setHeader('Content-Type', contentType);
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        res.send(buf);
+        return;
+      } catch {
+        // try next upstream tile server
+      }
+    }
+
+    res.status(502).send('Map tile temporarily unavailable');
   });
 
   // Public provider readiness flags (never exposes keys)
@@ -1273,7 +1364,7 @@ async function startServer() {
     }
   });
 
-  // Optional Hunter.io email verification enrichment
+  // Email enrichment: Hunter.io with automatic public website contact fallback
   app.post('/api/discovery/enrich-email', requireAuth, discoveryLimiter, async (req, res) => {
     try {
       const domain = extractDomain(String(req.body?.website || req.body?.domain || ''));
@@ -1281,8 +1372,22 @@ async function startServer() {
         res.status(400).json({ error: 'A valid business website or domain is required.' });
         return;
       }
-      const result = await verifyDomainWithHunter(domain);
-      res.json(result);
+      const hunterRes = await verifyDomainWithHunter(domain);
+      if (hunterRes.emails.length > 0 && !hunterRes.error) {
+        res.json({ ...hunterRes, source: 'hunter' });
+        return;
+      }
+      const scrapedEmails = await extractDomainEmailsFromWebsite(domain);
+      if (scrapedEmails.length > 0) {
+        res.json({
+          configured: true,
+          emails: scrapedEmails,
+          source: 'website_scan',
+          ...(hunterRes.error ? { hunterWarning: hunterRes.error } : {}),
+        });
+        return;
+      }
+      res.json(hunterRes);
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : 'Email enrichment failed.' });
     }

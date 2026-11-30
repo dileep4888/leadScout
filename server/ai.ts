@@ -66,20 +66,43 @@ function isTransientGeminiError(err: unknown): boolean {
   );
 }
 
-export function getGeminiClient(timeoutMs = 12000): GoogleGenAI {
+export function safeParseGeminiJson<T>(rawText: string | undefined, fallback: T): T {
+  const cleaned = (rawText ?? '')
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  if (!cleaned) return fallback;
+  try {
+    return JSON.parse(cleaned) as T;
+  } catch {
+    const objMatch = cleaned.match(/(\{[\s\S]*\}|\[[\s\S]*\])/);
+    if (objMatch?.[1]) {
+      try {
+        return JSON.parse(objMatch[1]) as T;
+      } catch {
+        return fallback;
+      }
+    }
+    return fallback;
+  }
+}
+
+export function getGeminiClient(timeoutMs = 15000, attempts = 2): GoogleGenAI {
   const apiKey = (process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
     throw new Error('GEMINI_API_KEY is not configured on the server.');
   }
+  const safeTimeout = Math.max(11000, timeoutMs);
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
       headers: {
         'User-Agent': 'aistudio-build',
       },
-      timeout: timeoutMs,
+      timeout: safeTimeout,
       retryOptions: {
-        attempts: 2,
+        attempts,
         initialDelay: 0.4,
         maxDelay: 1.5,
       },
@@ -87,35 +110,47 @@ export function getGeminiClient(timeoutMs = 12000): GoogleGenAI {
   });
 }
 
+let primaryCooldownUntil = 0;
+
 export async function callGeminiWithFallback<T>(
   runner: (ai: GoogleGenAI, model: string) => Promise<T>,
   options: { timeoutMs?: number } = {}
 ): Promise<{ result: T; modelUsed: string }> {
-  const timeoutMs = options.timeoutMs ?? 15000;
-  const ai = getGeminiClient(Math.min(timeoutMs, 14000));
+  const totalTimeout = Math.max(12000, options.timeoutMs ?? 20000);
+  const primaryTimeout = Math.max(11000, Math.min(totalTimeout, 12000));
+  const fallbackTimeout = Math.max(28000, totalTimeout);
 
-  const runWithDeadline = async (model: string): Promise<T> => {
+  const runWithDeadline = async (ai: GoogleGenAI, model: string, ms: number): Promise<T> => {
     return Promise.race([
       runner(ai, model),
       new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error(`Gemini (${model}) request timeout after ${Math.round(timeoutMs / 1000)}s`)), timeoutMs)
+        setTimeout(() => reject(new Error(`Gemini (${model}) request timeout after ${Math.round(ms / 1000)}s`)), ms)
       ),
     ]);
   };
 
-  try {
-    const result = await runWithDeadline(PRIMARY_GEMINI_MODEL);
-    return { result, modelUsed: PRIMARY_GEMINI_MODEL };
-  } catch (primaryErr) {
-    if (!isTransientGeminiError(primaryErr)) {
-      throw new Error(sanitizeGeminiError(primaryErr, 'Gemini request failed'));
-    }
+  if (Date.now() >= primaryCooldownUntil) {
+    // Use 1 attempt on primary so 503 UNAVAILABLE fails over cleanly without wasting 20s retrying
+    const primaryAi = getGeminiClient(primaryTimeout, 1);
     try {
-      const result = await runWithDeadline(FALLBACK_GEMINI_MODEL);
-      return { result, modelUsed: FALLBACK_GEMINI_MODEL };
-    } catch (fallbackErr) {
-      throw new Error(sanitizeGeminiError(fallbackErr, sanitizeGeminiError(primaryErr)));
+      const result = await runWithDeadline(primaryAi, PRIMARY_GEMINI_MODEL, primaryTimeout);
+      primaryCooldownUntil = 0;
+      return { result, modelUsed: PRIMARY_GEMINI_MODEL };
+    } catch (primaryErr) {
+      if (!isTransientGeminiError(primaryErr)) {
+        throw new Error(sanitizeGeminiError(primaryErr, 'Gemini request failed'));
+      }
+      primaryCooldownUntil = Date.now() + 45_000;
+      await new Promise((r) => setTimeout(r, 250));
     }
+  }
+
+  const fallbackAi = getGeminiClient(fallbackTimeout, 3);
+  try {
+    const result = await runWithDeadline(fallbackAi, FALLBACK_GEMINI_MODEL, fallbackTimeout);
+    return { result, modelUsed: FALLBACK_GEMINI_MODEL };
+  } catch (fallbackErr) {
+    throw new Error(sanitizeGeminiError(fallbackErr, 'Gemini request failed on fallback model'));
   }
 }
 
@@ -222,7 +257,7 @@ ${JSON.stringify(items.map((it, i) => ({ index: i, title: it.title, text: it.sni
     );
 
     recordProviderUsage('gemini', true, 1, undefined, { endpoint: `classifyHiringPosts:${modelUsed}` });
-    const parsedRaw = JSON.parse((response.text ?? '{}').trim()) as unknown;
+    const parsedRaw = safeParseGeminiJson<unknown>(response.text, {});
     const parsed = Array.isArray(parsedRaw)
       ? parsedRaw
       : parsedRaw && typeof parsedRaw === 'object'
@@ -347,12 +382,7 @@ ${JSON.stringify(factsPayload)}
     );
 
     recordProviderUsage('gemini', true, 1, undefined, { endpoint: `analyzeBusinessWithGemini:${modelUsed}` });
-    const rawJson = (response.text ?? '{}')
-      .trim()
-      .replace(/^```(?:json)?\s*/i, '')
-      .replace(/\s*```$/i, '')
-      .trim();
-    const parsed = JSON.parse(rawJson || '{}');
+    const parsed = safeParseGeminiJson<Record<string, any>>(response.text, {});
     const result: LeadAnalysis = {
       leadId: lead.id || 'unknown',
       businessName: lead.businessName || 'Business',
@@ -571,7 +601,7 @@ Rules:
       { timeoutMs: 14000 }
     );
     recordProviderUsage('gemini', true, 1, undefined, { endpoint: `scholarship_nlq:${modelUsed}` });
-    const p = JSON.parse((response.text ?? '{}').trim());
+    const p = safeParseGeminiJson<Record<string, any>>(response.text, {});
     pushTelemetry({
       id: `ai_${Date.now()}`,
       task: 'scholarship_nlq',
@@ -696,10 +726,10 @@ ${params.pageText.slice(0, 7500)}
             },
           },
         }),
-      { timeoutMs: 20000 }
+      { timeoutMs: 26000 }
     );
     recordProviderUsage('gemini', true, 1, undefined, { endpoint: `scholarship_extract:${modelUsed}` });
-    const parsed = JSON.parse((response.text ?? '{}').trim());
+    const parsed = safeParseGeminiJson<Partial<ScholarshipRecord>>(response.text, {});
     pushTelemetry({
       id: `ai_${Date.now()}`,
       task: 'scholarship_extract',
@@ -810,7 +840,7 @@ ${JSON.stringify({
     );
 
     recordProviderUsage('gemini', true, 1, undefined, { endpoint: `scholarship_eligibility:${modelUsed}` });
-    const parsed = JSON.parse((response.text ?? '{}').trim());
+    const parsed = safeParseGeminiJson<Record<string, any>>(response.text, {});
     const result: ScholarshipEligibilityResult = {
       scholarshipId: scholarship.id || 'unknown',
       scholarshipTitle: scholarship.title || 'Scholarship',
@@ -923,7 +953,7 @@ ${JSON.stringify({
       { timeoutMs: 18000 }
     );
     recordProviderUsage('gemini', true, 1, undefined, { endpoint: `job_match:${modelUsed}` });
-    const parsed = JSON.parse((response.text ?? '{}').trim());
+    const parsed = safeParseGeminiJson<Record<string, any>>(response.text, {});
     const result: JobMatchAnalysis = {
       jobId: job.id || 'unknown',
       overallScore: Math.min(100, Math.max(0, Number(parsed.overallScore) || 60)),

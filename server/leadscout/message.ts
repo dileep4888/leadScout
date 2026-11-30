@@ -1,4 +1,5 @@
-import { GoogleGenAI, Type } from '@google/genai';
+import { Type } from '@google/genai';
+import { callGeminiWithFallback, safeParseGeminiJson, sanitizeGeminiError } from '../ai.ts';
 import { isProviderConfigured, isProviderEnabled, recordProviderUsage } from '../providers/types.ts';
 import type {
   MessageLanguage,
@@ -164,11 +165,6 @@ export async function generateMessagesBatch(
   }));
 
   try {
-    const ai = new GoogleGenAI({
-      apiKey,
-      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-    });
-
     const senderLine = senderProfile?.name
       ? `Sender Name: ${senderProfile.name.trim()}. Portfolio: ${senderProfile.portfolioLink?.trim() || 'none'}.`
       : 'No sender name provided; keep greeting natural.';
@@ -189,36 +185,34 @@ STRICT RULES:
 Businesses:
 ${JSON.stringify(compactPayload)}`;
 
-    const response = await Promise.race([
-      ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                id: { type: Type.STRING },
-                hinglish: { type: Type.STRING },
-                english: { type: Type.STRING },
+    const { result: response, modelUsed } = await callGeminiWithFallback(
+      (ai, model) =>
+        ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  id: { type: Type.STRING },
+                  hinglish: { type: Type.STRING },
+                  english: { type: Type.STRING },
+                },
               },
             },
           },
-        },
-      }),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('Gemini message batch timeout')), 25000)
-      ),
-    ]);
+        }),
+      { timeoutMs: 22000 }
+    );
 
-    recordProviderUsage('gemini', true, 1, undefined, { endpoint: 'leadscout_messages' });
-    const parsed = JSON.parse((response.text ?? '[]').trim()) as Array<{
-      id?: string;
-      hinglish?: string;
-      english?: string;
-    }>;
+    recordProviderUsage('gemini', true, 1, undefined, { endpoint: `leadscout_messages:${modelUsed}` });
+    const parsed = safeParseGeminiJson<Array<{ id?: string; hinglish?: string; english?: string }>>(
+      response.text,
+      []
+    );
 
     const byId = new Map<string, { hinglish: string; english: string }>();
     if (Array.isArray(parsed)) {
@@ -237,7 +231,7 @@ ${JSON.stringify(compactPayload)}`;
       message: byId.get(lead.id) || buildFallbackMessages(lead, service, tone, senderProfile),
     }));
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Message generation batch failed';
+    const msg = sanitizeGeminiError(err, 'Message generation batch failed');
     recordProviderUsage('gemini', false, 0, msg, { endpoint: 'leadscout_messages' });
     return fallbackAll();
   }
