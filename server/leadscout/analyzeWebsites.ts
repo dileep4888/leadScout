@@ -228,7 +228,7 @@ export async function analyzeLeadScoutWebsites(
   let completed = 0;
   let totalCredits = 0;
   const total = toAnalyze.length;
-  const concurrency = Math.min(3, Math.max(1, total));
+  const concurrency = Math.min(5, Math.max(1, total));
 
   async function worker(): Promise<void> {
     while (true) {

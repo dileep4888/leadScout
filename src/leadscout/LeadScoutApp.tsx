@@ -317,9 +317,16 @@ function LeadScoutWorkspace({
     try {
       const analyzed = await analyzeLeadScoutWebsites(leads);
       const activeService = parsed?.service ?? service;
-      const scored = await scoreLeadScoutLeads(analyzed.leads, activeService);
-      const messaged = await generateLeadScoutMessages(scored.leads, activeService);
-      const sorted = [...messaged.leads].sort(
+      const [scored, messaged] = await Promise.all([
+        scoreLeadScoutLeads(analyzed.leads, activeService),
+        generateLeadScoutMessages(analyzed.leads, activeService),
+      ]);
+      const msgById = new Map(messaged.leads.map((l) => [l.id, l.messages]));
+      const merged = scored.leads.map((l) => ({
+        ...l,
+        messages: msgById.get(l.id) || l.messages,
+      }));
+      const sorted = [...merged].sort(
         (a, b) => b.opportunityScore - a.opportunityScore
       );
       setLeads(sorted);
@@ -346,10 +353,17 @@ function LeadScoutWorkspace({
     setScoring(true);
     try {
       const activeService = parsed?.service ?? service;
-      const scored = await scoreLeadScoutLeads(leads, activeService);
-      const messaged = await generateLeadScoutMessages(scored.leads, activeService);
+      const [scored, messaged] = await Promise.all([
+        scoreLeadScoutLeads(leads, activeService),
+        generateLeadScoutMessages(leads, activeService),
+      ]);
+      const msgById = new Map(messaged.leads.map((l) => [l.id, l.messages]));
+      const merged = scored.leads.map((l) => ({
+        ...l,
+        messages: msgById.get(l.id) || l.messages,
+      }));
       setLeads(
-        [...messaged.leads].sort((a, b) => b.opportunityScore - a.opportunityScore)
+        [...merged].sort((a, b) => b.opportunityScore - a.opportunityScore)
       );
       setEditedDrafts({});
       setScoringRules(scored.rules);

@@ -1,9 +1,69 @@
 import React, { useEffect, useState } from 'react';
-import { Briefcase, GraduationCap, Mail, ShieldCheck, UserCheck, X } from 'lucide-react';
+import { Briefcase, CheckCircle2, GraduationCap, Mail, RefreshCw, ShieldCheck, UserCheck, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 
 type OnboardingRole = 'student' | 'freelancer' | 'business';
+
+function parseEmailAuthError(err: unknown): { message: string; isProviderDisabled: boolean } {
+  const code = (err as { code?: string })?.code || '';
+  const rawMessage = err instanceof Error ? err.message : '';
+
+  if (
+    code === 'auth/operation-not-allowed' ||
+    code === 'auth/admin-restricted-operation' ||
+    rawMessage.includes('OPERATION_NOT_ALLOWED') ||
+    rawMessage.includes('PASSWORD_LOGIN_DISABLED')
+  ) {
+    return {
+      isProviderDisabled: true,
+      message:
+        'Email/Password requires either a Railway database connection (RAILWAY_DATABASE_URL in Settings → Secrets) or enabling Email/Password in your own Firebase project. You can use Google Sign-In below right away.',
+    };
+  }
+  if (code === 'auth/email-already-in-use') {
+    return {
+      isProviderDisabled: false,
+      message: 'An account already exists with this email address. Try signing in or resetting your password.',
+    };
+  }
+  if (
+    code === 'auth/invalid-credential' ||
+    code === 'auth/wrong-password' ||
+    code === 'auth/user-not-found'
+  ) {
+    return {
+      isProviderDisabled: false,
+      message: 'Invalid email or password. Please check your credentials or register a new account.',
+    };
+  }
+  if (code === 'auth/invalid-email') {
+    return { isProviderDisabled: false, message: 'Please enter a valid email address.' };
+  }
+  if (code === 'auth/weak-password') {
+    return { isProviderDisabled: false, message: 'Password must be at least 6 characters long.' };
+  }
+  if (code === 'auth/too-many-requests') {
+    return {
+      isProviderDisabled: false,
+      message: 'Too many failed attempts. Please wait a few minutes before trying again.',
+    };
+  }
+  if (code === 'auth/user-disabled') {
+    return { isProviderDisabled: false, message: 'This user account has been disabled.' };
+  }
+  if (code === 'auth/network-request-failed') {
+    return {
+      isProviderDisabled: false,
+      message: 'Network error while reaching Firebase Auth. Please check your internet connection.',
+    };
+  }
+
+  return {
+    isProviderDisabled: false,
+    message: rawMessage || 'Authentication failed. Please try again.',
+  };
+}
 
 interface AuthModalProps {
   open: boolean;
@@ -22,7 +82,8 @@ export function AuthModal({
   onSuccess,
   onOpenAdmin,
 }: AuthModalProps) {
-  const { signInWithGoogle, signInWithEmail, registerWithEmail, resetPassword } = useAuth();
+  const { signInWithGoogle, signInWithEmail, registerWithEmail, resetPassword, railwayAvailable } =
+    useAuth();
   const { toast } = useToast();
 
   const [mode, setMode] = useState<'login' | 'register' | 'forgot'>(initialMode);
@@ -32,20 +93,29 @@ export function AuthModal({
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [providerDisabled, setProviderDisabled] = useState(false);
 
   useEffect(() => {
     if (open) {
       setMode(initialMode);
       setRole(initialRole);
       setErrorMsg('');
+      setProviderDisabled(false);
     }
   }, [open, initialMode, initialRole]);
 
   if (!open) return null;
 
+  const switchMode = (nextMode: 'login' | 'register' | 'forgot') => {
+    setErrorMsg('');
+    setProviderDisabled(false);
+    setMode(nextMode);
+  };
+
   const handleGoogle = async () => {
     setBusy(true);
     setErrorMsg('');
+    setProviderDisabled(false);
     try {
       await signInWithGoogle(mode === 'register' ? role : undefined);
       toast('Signed in with Google', 'success');
@@ -60,15 +130,26 @@ export function AuthModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      setErrorMsg('Please enter your email address.');
+      return;
+    }
+    if (mode !== 'forgot' && password.length < 6) {
+      setErrorMsg('Password must be at least 6 characters.');
+      return;
+    }
+
     setBusy(true);
     setErrorMsg('');
+    setProviderDisabled(false);
     try {
       if (mode === 'forgot') {
-        await resetPassword(email.trim());
+        await resetPassword(cleanEmail);
         toast('Password reset email sent', 'success', 'Check your inbox for reset instructions.');
-        setMode('login');
+        switchMode('login');
       } else if (mode === 'login') {
-        await signInWithEmail(email.trim(), password);
+        await signInWithEmail(cleanEmail, password);
         toast('Welcome back', 'success');
         onSuccess();
       } else {
@@ -77,19 +158,20 @@ export function AuthModal({
           setBusy(false);
           return;
         }
-        await registerWithEmail(email.trim(), password, fullName.trim(), role);
-        toast('Account created', 'success', 'Please verify your email address via the verification link sent to you.');
+        await registerWithEmail(cleanEmail, password, fullName.trim(), role);
+        toast(
+          'Account created',
+          'success',
+          railwayAvailable
+            ? 'Complete your profile below to enter your dashboard.'
+            : 'Please verify your email address via the verification link sent to you.'
+        );
         onSuccess();
       }
-    } catch (err: any) {
-      const code = err?.code || '';
-      if (code === 'auth/operation-not-allowed') {
-        setErrorMsg(
-          'Email/Password sign-in is not yet enabled in the Firebase Console for this project. Use "Continue with Google" below, or enable Email/Password under Authentication → Sign-in method in Firebase Console.'
-        );
-      } else {
-        setErrorMsg(err instanceof Error ? err.message : 'Authentication failed.');
-      }
+    } catch (err) {
+      const parsed = parseEmailAuthError(err);
+      setProviderDisabled(parsed.isProviderDisabled);
+      setErrorMsg(parsed.message);
     } finally {
       setBusy(false);
     }
@@ -188,8 +270,19 @@ export function AuthModal({
         )}
 
         {errorMsg && (
-          <div className="mb-4 p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-300 leading-relaxed">
-            {errorMsg}
+          <div className="mb-4 p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-300 leading-relaxed space-y-2">
+            <p>{errorMsg}</p>
+            {providerDisabled && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleGoogle}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                Continue with Google instead
+              </button>
+            )}
           </div>
         )}
 
@@ -202,6 +295,7 @@ export function AuthModal({
               <input
                 type="text"
                 required
+                autoComplete="name"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder={role === 'business' ? 'e.g. Jaipur Craft Studio' : 'e.g. Aarav Sharma'}
@@ -217,6 +311,7 @@ export function AuthModal({
             <input
               type="email"
               required
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@domain.com"
@@ -233,6 +328,7 @@ export function AuthModal({
                 type="password"
                 required
                 minLength={6}
+                autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Minimum 6 characters"
@@ -260,21 +356,21 @@ export function AuthModal({
         <div className="mt-5 pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
           {mode === 'login' && (
             <>
-              <button onClick={() => setMode('forgot')} className="hover:text-blue-600 cursor-pointer">
+              <button type="button" onClick={() => switchMode('forgot')} className="hover:text-blue-600 cursor-pointer">
                 Forgot password?
               </button>
-              <button onClick={() => setMode('register')} className="font-semibold text-blue-600 dark:text-blue-400 cursor-pointer">
+              <button type="button" onClick={() => switchMode('register')} className="font-semibold text-blue-600 dark:text-blue-400 cursor-pointer">
                 Need an account? Register
               </button>
             </>
           )}
           {mode === 'register' && (
-            <button onClick={() => setMode('login')} className="font-semibold text-blue-600 dark:text-blue-400 cursor-pointer">
+            <button type="button" onClick={() => switchMode('login')} className="font-semibold text-blue-600 dark:text-blue-400 cursor-pointer">
               Already have an account? Sign In
             </button>
           )}
           {mode === 'forgot' && (
-            <button onClick={() => setMode('login')} className="font-semibold text-blue-600 dark:text-blue-400 cursor-pointer">
+            <button type="button" onClick={() => switchMode('login')} className="font-semibold text-blue-600 dark:text-blue-400 cursor-pointer">
               Back to Sign In
             </button>
           )}
@@ -301,21 +397,51 @@ export function AuthModal({
 }
 
 export function OnboardingView() {
-  const { firebaseUser, account, completeOnboarding, resendVerificationEmail, signOut } = useAuth();
+  const {
+    firebaseUser,
+    emailVerified,
+    account,
+    completeOnboarding,
+    resendVerificationEmail,
+    refreshEmailVerification,
+    signOut,
+  } = useAuth();
   const { toast } = useToast();
-  const [role, setRole] = useState<OnboardingRole>(
-    account?.role === 'business'
-      ? 'business'
-      : account?.role === 'student'
-        ? 'student'
-        : 'freelancer'
-  );
-  const [fullName, setFullName] = useState(firebaseUser?.displayName || '');
+
+  const initialRole = (): OnboardingRole => {
+    if (account?.role === 'business' || account?.role === 'student' || account?.role === 'freelancer') {
+      return account.role;
+    }
+    try {
+      const stored = window.localStorage.getItem('ch_pending_onboarding_role');
+      if (stored === 'business' || stored === 'student' || stored === 'freelancer') {
+        return stored;
+      }
+    } catch {
+      // ignore
+    }
+    return 'freelancer';
+  };
+
+  const initialDisplayName = () => {
+    if (firebaseUser?.displayName) return firebaseUser.displayName;
+    try {
+      return window.localStorage.getItem('ch_pending_onboarding_name') || '';
+    } catch {
+      return '';
+    }
+  };
+
+  const [role, setRole] = useState<OnboardingRole>(initialRole);
+  const [fullName, setFullName] = useState(initialDisplayName);
+  const [checkingVerification, setCheckingVerification] = useState(false);
   const [headline, setHeadline] = useState('');
   const [skillsText, setSkillsText] = useState('Social Media, Video Editing, Content Strategy');
   const [servicesText, setServicesText] = useState('Social Media Management, Video Editing');
   const [experienceLevel, setExperienceLevel] = useState<'Beginner' | 'Intermediate' | 'Senior' | 'Agency'>('Intermediate');
-  const [companyName, setCompanyName] = useState('');
+  const [companyName, setCompanyName] = useState(() =>
+    initialRole() === 'business' ? initialDisplayName() : ''
+  );
   const [industry, setIndustry] = useState('Hospitality & Restaurants');
   const [size, setSize] = useState<'Solo' | '2-10' | '11-50' | '51-200' | '200+'>('2-10');
   const [country, setCountry] = useState('India');
@@ -380,6 +506,31 @@ export function OnboardingView() {
     }
   };
 
+  useEffect(() => {
+    if (!firebaseUser || emailVerified) return;
+    const handleFocusCheck = async () => {
+      try {
+        const verified = await refreshEmailVerification();
+        if (verified) {
+          toast('Email verified!', 'success', 'You can now save your profile.');
+        }
+      } catch {
+        // ignore background check failure
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void handleFocusCheck();
+      }
+    };
+    window.addEventListener('focus', handleFocusCheck);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('focus', handleFocusCheck);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [firebaseUser, emailVerified, refreshEmailVerification, toast]);
+
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#060A13] ch-hero-ambient flex items-center justify-center p-4 sm:p-8">
       <div className="max-w-2xl w-full rounded-2xl border border-slate-200/90 dark:border-slate-800/90 bg-white dark:bg-[#0F172A] p-6 sm:p-8 shadow-xl">
@@ -395,21 +546,54 @@ export function OnboardingView() {
           </button>
         </div>
 
-        {firebaseUser && !firebaseUser.emailVerified && (
+        {firebaseUser && !emailVerified && (
           <div className="mt-4 p-4 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-amber-800 dark:text-amber-200">
-              Your email ({firebaseUser.email}) is not verified yet. Please verify your email before saving records.
+            <p className="text-xs text-amber-800 dark:text-amber-200 flex-1 min-w-[200px]">
+              Your email ({firebaseUser.email}) is not verified yet. Open the verification link in your inbox, then click <strong>I&apos;ve Verified</strong>.
             </p>
-            <button
-              type="button"
-              onClick={async () => {
-                await resendVerificationEmail();
-                toast('Verification email sent', 'info');
-              }}
-              className="px-3 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-medium cursor-pointer"
-            >
-              Resend Link
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={checkingVerification}
+                onClick={async () => {
+                  setCheckingVerification(true);
+                  try {
+                    const verified = await refreshEmailVerification();
+                    if (verified) {
+                      toast('Email verified!', 'success', 'You can now save your profile.');
+                    } else {
+                      toast('Not verified yet', 'info', 'Please click the link in your inbox first, then check again.');
+                    }
+                  } catch (err) {
+                    toast('Could not verify status', 'error', err instanceof Error ? err.message : undefined);
+                  } finally {
+                    setCheckingVerification(false);
+                  }
+                }}
+                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-60"
+              >
+                {checkingVerification ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                )}
+                I&apos;ve Verified
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await resendVerificationEmail();
+                    toast('Verification email sent', 'info');
+                  } catch (err) {
+                    toast('Could not send email', 'error', err instanceof Error ? err.message : undefined);
+                  }
+                }}
+                className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium cursor-pointer"
+              >
+                Resend Link
+              </button>
+            </div>
           </div>
         )}
 

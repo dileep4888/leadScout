@@ -31,7 +31,7 @@ import {
   setDoc,
   updateDoc,
   where,
-} from 'firebase/firestore';
+} from '../lib/cloudDb';
 import { DEMO_SCHOLARSHIPS } from '../data/demoData';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -137,7 +137,7 @@ export function ScholarshipHub({
   const [country, setCountry] = useState(studentProfile?.country || 'India');
   const [stateFilter, setStateFilter] = useState(studentProfile?.state || '');
   const [categoryFilter, setCategoryFilter] = useState('All Categories');
-  const [educationFilter, setEducationFilter] = useState<string>(studentProfile?.educationLevel || 'All');
+  const [educationFilter, setEducationFilter] = useState<string>('All');
   const [degreeFilter, setDegreeFilter] = useState('');
   const [fundingFilter, setFundingFilter] = useState('All');
   const [deadlineFilter, setDeadlineFilter] = useState('All');
@@ -146,6 +146,8 @@ export function ScholarshipHub({
 
   const [searching, setSearching] = useState(false);
   const [liveResults, setLiveResults] = useState<ScholarshipRecord[]>([]);
+  const [liveResultsCategory, setLiveResultsCategory] = useState<string>('');
+  const [searchedKeyword, setSearchedKeyword] = useState<string>('');
   const [verifiedCurated, setVerifiedCurated] = useState<ScholarshipRecord[]>([]);
   const [parsedNlq, setParsedNlq] = useState<Record<string, string> | null>(null);
   const [providerError, setProviderError] = useState<string | null>(null);
@@ -321,6 +323,7 @@ export function ScholarshipHub({
       override?.category ??
       activePresetCategory ??
       (categoryFilter !== 'All Categories' ? categoryFilter : '');
+    const effectiveKw = (override?.query ?? keywordQuery).trim();
 
     try {
       const data = await apiFetch<{
@@ -331,7 +334,7 @@ export function ScholarshipHub({
         method: 'POST',
         body: JSON.stringify({
           naturalQuery: (override?.naturalQuery ?? naturalQuery).trim(),
-          query: (override?.query ?? keywordQuery).trim(),
+          query: effectiveKw,
           country: (override?.country ?? country).trim() || 'India',
           state: (override?.state ?? stateFilter).trim(),
           category: useCat,
@@ -342,16 +345,19 @@ export function ScholarshipHub({
           studentProfile: effectiveProfile,
         }),
       });
-      setLiveResults(data.scholarships || []);
+      const returned = data.scholarships || [];
+      setLiveResults(returned);
+      setLiveResultsCategory(useCat);
+      setSearchedKeyword(effectiveKw);
       setParsedNlq(data.parsedNlq || null);
       const sdAlert = data.providers?.find((p) => p.error);
-      if (sdAlert?.error) {
+      if (returned.length === 0 && sdAlert?.error) {
         setProviderError(sdAlert.error);
       }
-      if ((data.scholarships || []).length === 0 && !sdAlert?.error) {
+      if (returned.length === 0 && !sdAlert?.error) {
         toast('No matching live scholarship pages returned. Try broader keywords or Sample Demo Mode.', 'info');
-      } else if ((data.scholarships || []).length > 0) {
-        toast(`Found ${data.scholarships.length} scholarship listings`, 'success');
+      } else if (returned.length > 0) {
+        toast(`Found ${returned.length} scholarship listings`, 'success');
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Scholarship discovery failed';
@@ -707,34 +713,81 @@ export function ScholarshipHub({
   };
 
   // Master pool of scholarships available locally (Live + Verified Curated or Sample Demo)
+  const liveResultIdSet = useMemo(() => new Set(liveResults.map((s) => s.id)), [liveResults]);
+
   const poolScholarships = useMemo(() => {
     if (demoMode) return DEMO_SCHOLARSHIPS;
     if (liveResults.length > 0) {
-      // Combine live results + verified curated without duplicate titles
-      const seen = new Set(liveResults.map((s) => s.title.toLowerCase()));
-      return [...liveResults, ...verifiedCurated.filter((v) => !seen.has(v.title.toLowerCase()))];
+      // If user switched to a different preset category tab, don't show stale live results from another tab
+      const activeLiveMatchesTab = !activePresetCategory || liveResultsCategory === activePresetCategory;
+      if (activeLiveMatchesTab) {
+        const seen = new Set(liveResults.map((s) => s.title.toLowerCase()));
+        return [...liveResults, ...verifiedCurated.filter((v) => !seen.has(v.title.toLowerCase()))];
+      }
     }
     return verifiedCurated;
-  }, [demoMode, liveResults, verifiedCurated]);
+  }, [demoMode, liveResults, liveResultsCategory, activePresetCategory, verifiedCurated]);
 
   const filteredScholarships = useMemo(() => {
     const targetCat = activePresetCategory || (categoryFilter !== 'All Categories' ? categoryFilter : '');
     const q = keywordQuery.trim().toLowerCase();
+    const keywordTokens = q.split(/\s+/).filter((t) => t.length > 1);
+    const keywordChangedSinceSearch = q !== searchedKeyword.toLowerCase();
+
     return poolScholarships.filter((s) => {
-      if (targetCat && s.category !== targetCat) return false;
-      if (educationFilter !== 'All' && s.educationLevels.length > 0 && !s.educationLevels.includes(educationFilter)) {
-        return false;
+      const isLive = !demoMode && liveResultIdSet.has(s.id);
+
+      if (targetCat && s.category !== targetCat) {
+        // Live results already fetched specifically for this preset category/search should stay visible
+        if (!(isLive && liveResultsCategory === targetCat)) {
+          return false;
+        }
       }
-      if (fundingFilter !== 'All' && s.fundingType !== fundingFilter) return false;
+
+      if (educationFilter !== 'All') {
+        const explicitLevels = (s.educationLevels || []).filter(
+          (lvl) => lvl && lvl !== 'Not specified' && lvl !== 'All'
+        );
+        if (explicitLevels.length > 0) {
+          const targetEdu = educationFilter.toLowerCase();
+          const matched = explicitLevels.some(
+            (lvl) => lvl.toLowerCase() === targetEdu || lvl.toLowerCase().includes(targetEdu) || targetEdu.includes(lvl.toLowerCase())
+          );
+          if (!matched) return false;
+        } else if (!isLive && !demoMode) {
+          // Curated catalog without explicit level still passes unless strict
+        }
+      }
+
+      if (fundingFilter !== 'All') {
+        if (s.fundingType !== fundingFilter && !(isLive && s.fundingType === 'Not specified')) {
+          return false;
+        }
+      }
+
       if (deadlineFilter === 'Has Deadline' && (!s.deadline || s.deadline === 'Not specified')) return false;
       if (deadlineFilter === 'Open Only' && s.status !== 'Open' && s.status !== 'Upcoming') return false;
-      if (q) {
-        const hay = `${s.title} ${s.provider} ${s.description} ${s.courses.join(' ')} ${s.subjects.join(' ')}`.toLowerCase();
-        if (!hay.includes(q)) return false;
+
+      if (keywordTokens.length > 0 && (!isLive || keywordChangedSinceSearch)) {
+        const hay = `${s.title} ${s.provider} ${s.description} ${s.category} ${s.country} ${s.state || ''} ${s.courses.join(' ')} ${s.subjects.join(' ')}`.toLowerCase();
+        if (!keywordTokens.every((tok) => hay.includes(tok))) return false;
       }
+
       return true;
     });
-  }, [poolScholarships, activePresetCategory, categoryFilter, educationFilter, fundingFilter, deadlineFilter, keywordQuery]);
+  }, [
+    poolScholarships,
+    liveResultIdSet,
+    liveResultsCategory,
+    demoMode,
+    activePresetCategory,
+    categoryFilter,
+    educationFilter,
+    fundingFilter,
+    deadlineFilter,
+    keywordQuery,
+    searchedKeyword,
+  ]);
 
   // All inspectable scholarships (for Eligibility & Compare pickers)
   const allSelectableScholarships = useMemo(() => {
@@ -1190,6 +1243,20 @@ export function ScholarshipHub({
             >
               {searching ? 'Searching...' : 'Search Live Scholarships'}
             </button>
+            {(liveResults.length > 0 || demoMode) && (
+              <button
+                onClick={() => {
+                  setCategoryFilter('All Categories');
+                  setEducationFilter('All');
+                  setFundingFilter('All');
+                  setDeadlineFilter('All');
+                  setKeywordQuery('');
+                }}
+                className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer"
+              >
+                Clear Filters
+              </button>
+            )}
             <button
               onClick={() => setDemoMode(true)}
               className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer"
@@ -1487,9 +1554,18 @@ export function ScholarshipHub({
             </div>
             <button
               onClick={() => {
+                const profileQuery = `${effectiveProfile.educationLevel} ${effectiveProfile.degree} ${effectiveProfile.course} scholarships in ${effectiveProfile.country}`.replace(/\s+/g, ' ').trim();
+                setNaturalQuery(profileQuery);
+                setKeywordQuery('');
+                setCategoryFilter('All Categories');
+                setEducationFilter('All');
+                setFundingFilter('All');
+                setDeadlineFilter('All');
                 setSection('discover');
                 runScholarshipDiscovery({
-                  naturalQuery: `${effectiveProfile.educationLevel} ${effectiveProfile.degree} ${effectiveProfile.course} scholarships in ${effectiveProfile.country}`,
+                  naturalQuery: profileQuery,
+                  query: '',
+                  category: '',
                   country: effectiveProfile.country,
                 });
               }}

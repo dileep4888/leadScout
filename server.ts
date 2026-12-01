@@ -22,6 +22,7 @@ import {
   testGeminiConnection,
 } from './server/ai.ts';
 import { registerLeadScoutRoutes } from './server/leadscout/routes.ts';
+import { registerRailwayRoutes } from './server/railwayRoutes.ts';
 import {
   enrichPlaceWithGoogleMapsPlaces,
   fetchGooglePlacePhotosOnDemand,
@@ -1140,31 +1141,64 @@ async function startServer() {
         country = 'India',
         state = 'All',
         category = '',
+        educationLevel = '',
+        degree = '',
+        fundingType = '',
         verifyOfficialPages = true,
         studentProfile = null,
       } = req.body || {};
 
-      let parsedNlq = null;
-      let effectiveQuery = String(query).trim().slice(0, 160);
+      const cleanNatural = String(naturalQuery).trim().slice(0, 300);
+      const cleanKeyword = String(query).trim().slice(0, 160);
+      const cleanCategory = String(category).trim().slice(0, 80);
+      const cleanEdu = String(educationLevel).trim().slice(0, 80);
+      const cleanDegree = String(degree).trim().slice(0, 80);
+      const cleanFunding = String(fundingType).trim().slice(0, 80);
+
+      let parsedNlq: Awaited<ReturnType<typeof parseScholarshipNaturalLanguageQuery>> | null = null;
+      let effectiveQuery = cleanKeyword;
       let effectiveCountry = String(country).trim().slice(0, 60) || 'India';
       let effectiveState = String(state).trim().slice(0, 60) || 'All';
+      let effectiveCategory = cleanCategory;
+      let effectiveEdu = cleanEdu;
+      let effectiveFunding = cleanFunding;
 
-      if (naturalQuery && String(naturalQuery).trim()) {
-        parsedNlq = await parseScholarshipNaturalLanguageQuery(
-          String(naturalQuery).trim().slice(0, 300),
-          studentProfile
-        );
-        effectiveQuery = parsedNlq.targetedQuery || String(naturalQuery).trim().slice(0, 160);
-        effectiveCountry = parsedNlq.country || effectiveCountry;
-        effectiveState = parsedNlq.state || effectiveState;
+      if (cleanNatural) {
+        parsedNlq = await parseScholarshipNaturalLanguageQuery(cleanNatural, studentProfile);
+        effectiveQuery = parsedNlq.targetedQuery || cleanNatural.slice(0, 160);
+        if (cleanKeyword && !effectiveQuery.toLowerCase().includes(cleanKeyword.toLowerCase())) {
+          effectiveQuery = `${effectiveQuery} ${cleanKeyword}`.trim().slice(0, 180);
+        }
+        if (
+          parsedNlq.country &&
+          parsedNlq.country !== 'All' &&
+          (effectiveCountry === 'India' || cleanNatural.toLowerCase().includes(parsedNlq.country.toLowerCase()))
+        ) {
+          effectiveCountry = parsedNlq.country;
+        }
+        if (parsedNlq.state && parsedNlq.state !== 'All' && (!effectiveState || effectiveState === 'All')) {
+          effectiveState = parsedNlq.state;
+        }
+        if (!effectiveCategory && parsedNlq.category && parsedNlq.category !== 'All') {
+          effectiveCategory = parsedNlq.category;
+        }
+        if (!effectiveEdu && parsedNlq.educationLevel && parsedNlq.educationLevel !== 'All') {
+          effectiveEdu = parsedNlq.educationLevel;
+        }
+        if (!effectiveFunding && parsedNlq.fundingType && parsedNlq.fundingType !== 'All') {
+          effectiveFunding = parsedNlq.fundingType;
+        }
       }
 
       if (!effectiveQuery) {
-        effectiveQuery = 'government merit postgraduate scholarships';
+        const parts = [effectiveCategory, effectiveEdu, cleanDegree, effectiveFunding, 'scholarships'].filter(
+          (v) => Boolean(v && !/^(all|all categories|all levels|any)$/i.test(v))
+        );
+        effectiveQuery = parts.join(' ').trim() || 'government merit scholarships';
       }
 
-      const sdState = `${isProviderConfigured('scrapingdog')}:${isProviderEnabled('scrapingdog')}`;
-      const cacheKey = `sch:${sdState}:${effectiveCountry}:${effectiveState}:${category}:${effectiveQuery}:${verifyOfficialPages}`;
+      const sdState = `${isProviderConfigured('scrapingdog')}:${isProviderEnabled('scrapingdog')}:${isProviderConfigured('brave')}:${isProviderEnabled('brave')}`;
+      const cacheKey = `sch_v2:${sdState}:${effectiveCountry}:${effectiveState}:${effectiveCategory}:${effectiveEdu}:${cleanDegree}:${effectiveFunding}:${effectiveQuery}:${verifyOfficialPages}`;
       const cached = getCachedResult<any>(cacheKey);
       if (cached) {
         res.json({ ...cached, parsedNlq, cached: true });
@@ -1175,17 +1209,13 @@ async function startServer() {
         query: effectiveQuery,
         country: effectiveCountry,
         state: effectiveState,
-        category: category ? String(category) : undefined,
+        category: effectiveCategory || undefined,
+        educationLevel: effectiveEdu || undefined,
+        degree: cleanDegree || undefined,
+        fundingType: effectiveFunding || undefined,
       });
 
-      const providers = [
-        {
-          provider: 'Scrapingdog Google Search Scraper',
-          configured: discovery.configured,
-          enabled: discovery.enabled,
-          error: discovery.error,
-        },
-      ];
+      const providers = discovery.providers;
 
       if (discovery.candidates.length === 0) {
         res.json({
@@ -1200,7 +1230,7 @@ async function startServer() {
       const geminiReady = isProviderConfigured('gemini') && isProviderEnabled('gemini');
       const now = new Date().toISOString();
 
-      // Selectively verify top official candidates by reading the real source page
+      // Selectively verify top official candidates by reading the real source page (bounded to keep search fast)
       const scholarships: ScholarshipRecord[] = await Promise.all(
         discovery.candidates.map(async (cand, idx) => {
           const fallback = buildFallbackScholarshipFromSignal(
@@ -1208,14 +1238,15 @@ async function startServer() {
             {
               country: effectiveCountry,
               state: effectiveState !== 'All' ? effectiveState : undefined,
-              category: (category as ScholarshipRecord['category']) || undefined,
+              category: (cleanCategory as ScholarshipRecord['category']) || undefined,
+              educationLevel: effectiveEdu || undefined,
             },
             idx
           );
 
           const shouldFetchOfficial =
             verifyOfficialPages &&
-            idx < 4 &&
+            idx < 3 &&
             cand.sourceType !== 'Secondary Source' &&
             cand.sourceType !== 'Unverified Source';
 
@@ -1223,23 +1254,59 @@ async function startServer() {
             return fallback;
           }
 
-          const page = await fetchOfficialScholarshipPageText(cand.link);
+          const page = await fetchOfficialScholarshipPageText(cand.link, 7000);
           if (!page.ok || !page.text || !geminiReady) {
             return fallback;
           }
 
           try {
-            const extracted = await extractScholarshipFromPageText({
-              url: cand.link,
-              pageTitle: page.title || cand.title,
-              pageText: page.text,
-              sourceType: cand.sourceType,
-              countryHint: effectiveCountry,
-              stateHint: effectiveState,
-            });
+            const extracted = await Promise.race([
+              extractScholarshipFromPageText({
+                url: cand.link,
+                pageTitle: page.title || cand.title,
+                pageText: page.text,
+                sourceType: cand.sourceType,
+                countryHint: effectiveCountry,
+                stateHint: effectiveState,
+              }),
+              new Promise<null>((resolve) => setTimeout(() => resolve(null), 13000)),
+            ]);
+            if (!extracted) {
+              return fallback;
+            }
+            const pickStr = (val: unknown, fb: string): string =>
+              typeof val === 'string' && val.trim() && val.trim() !== 'Not specified' ? val.trim() : fb;
+            const pickArr = (val: unknown, fb: string[]): string[] =>
+              Array.isArray(val) && val.filter((x) => typeof x === 'string' && x.trim()).length > 0
+                ? val.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+                : fb;
+
             return {
               ...fallback,
-              ...extracted,
+              title: pickStr(extracted.title, fallback.title),
+              provider: pickStr(extracted.provider, fallback.provider),
+              description: pickStr(extracted.description, fallback.description),
+              category: (cleanCategory as ScholarshipRecord['category']) || extracted.category || fallback.category,
+              country: pickStr(extracted.country, fallback.country),
+              state: pickStr(extracted.state, fallback.state || 'Not specified'),
+              eligibleLocations: pickArr(extracted.eligibleLocations, fallback.eligibleLocations),
+              educationLevels: pickArr(extracted.educationLevels, fallback.educationLevels),
+              degrees: pickArr(extracted.degrees, fallback.degrees),
+              courses: pickArr(extracted.courses, fallback.courses),
+              subjects: pickArr(extracted.subjects, fallback.subjects),
+              academicRequirements: pickStr(extracted.academicRequirements, fallback.academicRequirements),
+              financialRequirements: pickStr(extracted.financialRequirements, fallback.financialRequirements),
+              otherEligibilityCriteria: pickStr(extracted.otherEligibilityCriteria, fallback.otherEligibilityCriteria),
+              amount: pickStr(extracted.amount, fallback.amount),
+              currency: pickStr(extracted.currency, fallback.currency),
+              fundingType: extracted.fundingType || fallback.fundingType,
+              benefits: pickArr(extracted.benefits, fallback.benefits),
+              startDate: pickStr(extracted.startDate, fallback.startDate || 'Not specified'),
+              deadline: pickStr(extracted.deadline, fallback.deadline),
+              requiredDocuments: pickArr(extracted.requiredDocuments, fallback.requiredDocuments),
+              applicationInstructions: pickStr(extracted.applicationInstructions, fallback.applicationInstructions),
+              status: extracted.status || fallback.status,
+              verifiedFacts: pickArr(extracted.verifiedFacts, fallback.verifiedFacts || []),
               id: fallback.id,
               officialApplicationUrl: cand.link,
               sourceUrl: cand.link,
@@ -1755,6 +1822,7 @@ async function startServer() {
   });
 
   registerLeadScoutRoutes(app);
+  registerRailwayRoutes(app);
 
   // Frontend Vite middleware (dev) or static dist (prod)
   if (!isProd) {

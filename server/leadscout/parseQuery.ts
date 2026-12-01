@@ -6,7 +6,7 @@ import type {
   ParsedQuery,
   ServiceKey,
 } from '../../src/types/leadscout.ts';
-import { callGeminiWithFallback, sanitizeGeminiError } from '../ai.ts';
+import { callGeminiWithFallback, fastThinkingConfig, sanitizeGeminiError } from '../ai.ts';
 import {
   isProviderConfigured,
   isProviderEnabled,
@@ -359,6 +359,10 @@ export async function parseQueryWithMeta(
 ): Promise<{ parsed: ParsedLeadQuery; geminiError?: string }> {
   const fallback = parseQueryDeterministic(rawQuery, selectedService);
 
+  if (fallback.confidence === 'high') {
+    return { parsed: fallback };
+  }
+
   const apiKey = (process.env.GEMINI_API_KEY || '').trim();
   if (
     !apiKey ||
@@ -389,6 +393,7 @@ Rules:
           model,
           contents: prompt,
           config: {
+            ...fastThinkingConfig(model),
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -406,7 +411,7 @@ Rules:
             },
           },
         }),
-      { timeoutMs: 14000 }
+      { timeoutMs: 11000 }
     );
 
     recordProviderUsage('gemini', true, 1, undefined, { endpoint: `leadscout_parseQuery:${modelUsed}` });

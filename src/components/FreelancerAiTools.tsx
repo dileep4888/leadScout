@@ -16,7 +16,7 @@ import {
   query,
   serverTimestamp,
   where,
-} from 'firebase/firestore';
+} from '../lib/cloudDb';
 import { DEMO_BUSINESS_LEADS } from '../data/demoData';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';

@@ -10,7 +10,7 @@ import {
   Map as MapIcon,
   Search,
 } from 'lucide-react';
-import { collection, getDocs, limit, query, where } from 'firebase/firestore';
+import { collection, getDocs, limit, query, where } from '../lib/cloudDb';
 import { db } from '../lib/firebase';
 import {
   DEMO_BUSINESS_LEADS,

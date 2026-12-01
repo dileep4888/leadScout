@@ -5,7 +5,12 @@ import type {
   LeadScoutLead,
   LeadScoutService,
 } from '../../src/types/leadscout.ts';
-import { callGeminiWithFallback, sanitizeGeminiError } from '../ai.ts';
+import {
+  callGeminiWithFallback,
+  fastThinkingConfig,
+  safeParseGeminiJson,
+  sanitizeGeminiError,
+} from '../ai.ts';
 import {
   isProviderConfigured,
   isProviderEnabled,
@@ -261,25 +266,25 @@ export async function generateOutreachMessagesBatch(
   }
 
   const targetLeads = withTemplates.slice(0, 15);
-  const compactFacts = targetLeads.map((l) => {
-    const audited = Boolean(l.websiteCheck?.checked && l.websiteCheck?.reachable);
-    return {
-      id: l.id,
-      name: shortBizName(l.name),
-      area: l.locality ? `${l.locality}, ${l.city}` : l.city,
-      rating: l.rating ?? null,
-      reviews: l.reviews ?? 0,
-      hasWebsite: Boolean(l.website),
-      websiteChecked: Boolean(l.websiteCheck?.checked),
-      reachable: l.websiteCheck?.checked ? Boolean(l.websiteCheck?.reachable) : null,
-      hasHttps: audited ? Boolean(l.websiteCheck?.hasHttps) : null,
-      hasMobileViewport: audited ? Boolean(l.websiteCheck?.hasMobileViewport) : null,
-      hasContactOrBookingForm: audited ? Boolean(l.websiteCheck?.hasContactOrBookingForm) : null,
-      hasInstagram: audited ? Boolean(l.websiteCheck?.instagramUrl) : null,
-    };
-  });
+  const runMessageChunk = async (chunkLeads: typeof targetLeads) => {
+    const compactFacts = chunkLeads.map((l) => {
+      const audited = Boolean(l.websiteCheck?.checked && l.websiteCheck?.reachable);
+      return {
+        id: l.id,
+        name: shortBizName(l.name),
+        area: l.locality ? `${l.locality}, ${l.city}` : l.city,
+        rating: l.rating ?? null,
+        reviews: l.reviews ?? 0,
+        hasWebsite: Boolean(l.website),
+        websiteChecked: Boolean(l.websiteCheck?.checked),
+        reachable: l.websiteCheck?.checked ? Boolean(l.websiteCheck?.reachable) : null,
+        hasHttps: audited ? Boolean(l.websiteCheck?.hasHttps) : null,
+        hasMobileViewport: audited ? Boolean(l.websiteCheck?.hasMobileViewport) : null,
+        hasContactOrBookingForm: audited ? Boolean(l.websiteCheck?.hasContactOrBookingForm) : null,
+        hasInstagram: audited ? Boolean(l.websiteCheck?.instagramUrl) : null,
+      };
+    });
 
-  try {
     const prompt = `Draft personalised WhatsApp outreach messages for an Indian freelancer offering "${service}".
 Generate tones: ${tones.join(', ')} ("short" = ultra crisp, "friendly" = warm conversational, "formal" = polite & respectful).
 
@@ -301,6 +306,7 @@ ${JSON.stringify(compactFacts)}`;
           model,
           contents: prompt,
           config: {
+            ...fastThinkingConfig(model),
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.ARRAY,
@@ -316,15 +322,10 @@ ${JSON.stringify(compactFacts)}`;
             },
           },
         }),
-      { timeoutMs: 22000 }
+      { timeoutMs: 14000 }
     );
 
-    const rawJson = (response.text ?? '[]')
-      .trim()
-      .replace(/^```(?:json)?\s*/i, '')
-      .replace(/\s*```$/i, '')
-      .trim();
-    const parsedRaw = JSON.parse(rawJson || '[]') as unknown;
+    const parsedRaw = safeParseGeminiJson<unknown>(response.text, []);
     const parsed: Array<{
       id?: unknown;
       tone?: unknown;
@@ -336,8 +337,8 @@ ${JSON.stringify(compactFacts)}`;
         ? ((parsedRaw as any).items || (parsedRaw as any).messages || [])
         : [];
 
-    const targetByLowerId = new Map(targetLeads.map((l) => [l.id.toLowerCase(), l]));
-    const mapById = new Map<string, Partial<Record<LeadMessageTone, LeadOutreachMessages>>>();
+    const targetByLowerId = new Map(chunkLeads.map((l) => [l.id.toLowerCase(), l]));
+    const chunkMap = new Map<string, Partial<Record<LeadMessageTone, LeadOutreachMessages>>>();
     for (const item of parsed) {
       const normalizedTone = typeof item?.tone === 'string' ? item.tone.trim().toLowerCase() : '';
       const rawId = item?.id !== undefined && item?.id !== null ? String(item.id).trim() : '';
@@ -346,7 +347,7 @@ ${JSON.stringify(compactFacts)}`;
       const leadRef = targetByLowerId.get(rawId.toLowerCase());
       if (!leadRef) continue;
       const fallback = buildTemplateOutreachForTone(leadRef, service, tone);
-      const existing = mapById.get(leadRef.id) || {};
+      const existing = chunkMap.get(leadRef.id) || {};
       existing[tone] = {
         hinglish: sanitizeGeminiMessage(
           typeof item.hinglish === 'string' ? item.hinglish : undefined,
@@ -361,17 +362,43 @@ ${JSON.stringify(compactFacts)}`;
         tone,
         source: 'gemini',
       };
-      mapById.set(leadRef.id, existing);
+      chunkMap.set(leadRef.id, existing);
+    }
+
+    return { chunkMap, modelUsed };
+  };
+
+  try {
+    const CHUNK_SIZE = 5;
+    const chunks: Array<typeof targetLeads> = [];
+    for (let i = 0; i < targetLeads.length; i += CHUNK_SIZE) {
+      chunks.push(targetLeads.slice(i, i + CHUNK_SIZE));
+    }
+
+    const chunkOutcomes = await Promise.allSettled(chunks.map((c) => runMessageChunk(c)));
+    const mapById = new Map<string, Partial<Record<LeadMessageTone, LeadOutreachMessages>>>();
+    let lastModel = 'gemini';
+    let lastErr: string | undefined;
+
+    for (const outcome of chunkOutcomes) {
+      if (outcome.status === 'fulfilled') {
+        lastModel = outcome.value.modelUsed;
+        for (const [k, v] of outcome.value.chunkMap.entries()) {
+          mapById.set(k, v);
+        }
+      } else {
+        lastErr = sanitizeGeminiError(outcome.reason, 'Message generation failed');
+      }
     }
 
     if (mapById.size === 0) {
-      const msg = 'Gemini returned no matching outreach drafts';
-      recordProviderUsage('gemini', false, 0, msg, { endpoint: `leadscout_messages:${modelUsed}` });
+      const msg = lastErr || 'Gemini returned no matching outreach drafts';
+      recordProviderUsage('gemini', false, 0, msg, { endpoint: `leadscout_messages:${lastModel}` });
       return { leads: withTemplates, messageSource: 'template', geminiError: msg };
     }
 
     recordProviderUsage('gemini', true, 1, undefined, {
-      endpoint: `leadscout_messages:${modelUsed}`,
+      endpoint: `leadscout_messages:${lastModel}`,
     });
 
     const updated = withTemplates.map((lead) => {

@@ -173,23 +173,27 @@ async function runLeadScoutJob(
       },
     });
 
-    // Step 4: Score all leads & batch Gemini explanations (with template fallback)
-    const scoredResult = await scoreAndExplainLeads(analyzedResult.leads, parsed.service);
+    // Step 4 & 5 in parallel: Score/explain leads AND draft Hinglish/English outreach messages simultaneously
+    const preScoredLeads = analyzedResult.leads.map((lead) => scoreSingleLead(lead, parsed.service));
+    const [scoredResult, messagedResult] = await Promise.all([
+      scoreAndExplainLeads(preScoredLeads, parsed.service),
+      generateOutreachMessagesBatch(preScoredLeads, parsed.service),
+    ]);
     job.explanationSource = scoredResult.explanationSource;
-
-    // Step 5: Draft Hinglish & English outreach messages (3 tones, <60 words, opt-out line)
-    const messagedResult = await generateOutreachMessagesBatch(
-      scoredResult.leads,
-      parsed.service
-    );
     job.messageSource = messagedResult.messageSource;
-    job.leads = messagedResult.leads;
 
-    if (messagedResult.leads.length > 0) {
+    const messagesById = new Map(messagedResult.leads.map((l) => [l.id, l.messages]));
+    const mergedLeads = scoredResult.leads.map((l) => ({
+      ...l,
+      messages: messagesById.get(l.id) || l.messages,
+    }));
+    job.leads = mergedLeads;
+
+    if (mergedLeads.length > 0) {
       setCachedResult(
         pipelineKey,
         {
-          leads: messagedResult.leads,
+          leads: mergedLeads,
           isDemo: found.isDemo,
           explanationSource: scoredResult.explanationSource,
           messageSource: messagedResult.messageSource,
@@ -205,7 +209,7 @@ async function runLeadScoutJob(
       creditsUsed: job.creditsUsed,
       cached: found.cached,
       isDemo: found.isDemo,
-      leads: messagedResult.leads,
+      leads: mergedLeads,
     });
   } catch (err) {
     const rawMsg =

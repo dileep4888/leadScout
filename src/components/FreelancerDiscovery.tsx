@@ -24,7 +24,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
+import { addDoc, collection, serverTimestamp } from '../lib/cloudDb';
 import { DEMO_BUSINESS_LEADS, DEMO_HIRING_OPPORTUNITIES } from '../data/demoData';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';

@@ -7,6 +7,7 @@ import {
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut as firebaseSignOut,
+  updateProfile,
   type User,
 } from 'firebase/auth';
 import {
@@ -29,6 +30,8 @@ import {
   handleFirestoreError,
   OperationType,
 } from '../lib/firebase';
+import { apiFetch, publicFetch } from '../lib/apiClient';
+import { getRailwayToken, setRailwayToken } from '../lib/sessionToken';
 import type {
   BusinessProfile,
   FreelancerProfile,
@@ -46,6 +49,9 @@ interface AuthContextValue {
   businessProfile: BusinessProfile | null;
   studentProfile: StudentProfile | null;
   isAdmin: boolean;
+  emailVerified: boolean;
+  railwayAvailable: boolean;
+  authBackend: 'firebase' | 'railway' | null;
   loading: boolean;
   needsOnboarding: boolean;
   signInWithGoogle: (preferredRole?: OnboardingRole) => Promise<void>;
@@ -58,6 +64,7 @@ interface AuthContextValue {
   ) => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   resendVerificationEmail: () => Promise<void>;
+  refreshEmailVerification: () => Promise<boolean>;
   completeOnboarding: (role: OnboardingRole, details: any) => Promise<void>;
   refreshProfiles: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -72,6 +79,9 @@ const AuthContext = createContext<AuthContextValue>({
   businessProfile: null,
   studentProfile: null,
   isAdmin: false,
+  emailVerified: false,
+  railwayAvailable: false,
+  authBackend: null,
   loading: true,
   needsOnboarding: false,
   signInWithGoogle: async () => {},
@@ -79,12 +89,26 @@ const AuthContext = createContext<AuthContextValue>({
   registerWithEmail: async () => {},
   resetPassword: async () => {},
   resendVerificationEmail: async () => {},
+  refreshEmailVerification: async () => false,
   completeOnboarding: async () => {},
   refreshProfiles: async () => {},
   signOut: async () => {},
   getIdToken: async () => null,
   deleteMyAccountData: async () => {},
 });
+
+const PENDING_ROLE_STORAGE_KEY = 'ch_pending_onboarding_role';
+const PENDING_NAME_STORAGE_KEY = 'ch_pending_onboarding_name';
+
+function readStoredPendingRole(): OnboardingRole | null {
+  try {
+    const val = window.localStorage.getItem(PENDING_ROLE_STORAGE_KEY);
+    if (val === 'student' || val === 'freelancer' || val === 'business') return val;
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -93,19 +117,95 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [businessProfile, setBusinessProfile] = useState<BusinessProfile | null>(null);
   const [studentProfile, setStudentProfile] = useState<StudentProfile | null>(null);
   const [isAdminDoc, setIsAdminDoc] = useState(false);
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [railwayAvailable, setRailwayAvailable] = useState(false);
+  const [authBackend, setAuthBackend] = useState<'firebase' | 'railway' | null>(null);
   const [loading, setLoading] = useState(true);
-  const [pendingRole, setPendingRole] = useState<OnboardingRole | null>(null);
+  const [pendingRole, setPendingRoleState] = useState<OnboardingRole | null>(() => readStoredPendingRole());
+
+  useEffect(() => {
+    let active = true;
+    publicFetch<{ railwayConfigured?: boolean }>('/api/auth/providers')
+      .then((res) => {
+        if (active) setRailwayAvailable(Boolean(res?.railwayConfigured));
+      })
+      .catch(() => {
+        if (active) setRailwayAvailable(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const setPendingRole = useCallback((nextRole: OnboardingRole | null) => {
+    setPendingRoleState(nextRole);
+    try {
+      if (nextRole) {
+        window.localStorage.setItem(PENDING_ROLE_STORAGE_KEY, nextRole);
+      } else {
+        window.localStorage.removeItem(PENDING_ROLE_STORAGE_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const applyRailwaySession = useCallback(
+    (payload: {
+      token?: string;
+      user: { uid: string; email: string; displayName: string; photoURL?: string; emailVerified?: boolean };
+      account: UserAccount | null;
+      freelancerProfile?: FreelancerProfile | null;
+      businessProfile?: BusinessProfile | null;
+      studentProfile?: StudentProfile | null;
+    }) => {
+      if (payload.token) {
+        setRailwayToken(payload.token);
+      }
+      const pseudoUser = {
+        uid: payload.user.uid,
+        email: payload.user.email,
+        displayName: payload.user.displayName,
+        photoURL: payload.user.photoURL || '',
+        emailVerified: true,
+        isAnonymous: false,
+        getIdToken: async () => getRailwayToken() || '',
+        reload: async () => {},
+      } as unknown as User;
+      setAuthBackend('railway');
+      setFirebaseUser(pseudoUser);
+      setAccount(payload.account);
+      setFreelancerProfile(payload.freelancerProfile ?? null);
+      setBusinessProfile(payload.businessProfile ?? null);
+      setStudentProfile(payload.studentProfile ?? null);
+      setEmailVerified(true);
+      setIsAdminDoc(
+        BOOTSTRAPPED_ADMIN_EMAILS.has((payload.user.email || '').toLowerCase()) ||
+          payload.account?.role === 'admin'
+      );
+      setLoading(false);
+    },
+    []
+  );
 
   const loadUserContext = useCallback(async (user: User | null) => {
     if (!user) {
+      if (getRailwayToken()) {
+        setLoading(false);
+        return;
+      }
+      setAuthBackend(null);
       setAccount(null);
       setFreelancerProfile(null);
       setBusinessProfile(null);
       setStudentProfile(null);
       setIsAdminDoc(false);
+      setEmailVerified(false);
       setLoading(false);
       return;
     }
+    setAuthBackend('firebase');
+    setEmailVerified(Boolean(user.emailVerified));
 
     try {
       const userPath = `users/${user.uid}`;
@@ -129,12 +229,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       setIsAdminDoc(adminFlag);
 
-      if (!acc && pendingRole && user.emailVerified) {
-        const nowRole: UserRole = pendingRole;
+      const activePendingRole = pendingRole || readStoredPendingRole();
+      if (!acc && activePendingRole && user.emailVerified) {
+        const nowRole: UserRole = activePendingRole;
+        let storedPendingName = '';
+        try {
+          storedPendingName = window.localStorage.getItem(PENDING_NAME_STORAGE_KEY) || '';
+        } catch {
+          // ignore
+        }
         const newAccount: UserAccount = {
           uid: user.uid,
           email: user.email || '',
-          displayName: user.displayName || user.email?.split('@')[0] || 'ClientHunt User',
+          displayName:
+            user.displayName || storedPendingName || user.email?.split('@')[0] || 'ClientHunt User',
           photoURL: user.photoURL || '',
           role: nowRole,
           status: 'active',
@@ -145,6 +253,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         try {
           await setDoc(doc(db, 'users', user.uid), newAccount);
           acc = newAccount;
+          setPendingRole(null);
+          try {
+            window.localStorage.removeItem(PENDING_NAME_STORAGE_KEY);
+          } catch {
+            // ignore
+          }
         } catch (err) {
           handleFirestoreError(err, OperationType.CREATE, userPath);
         }
@@ -171,6 +285,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (user) => {
+      if (!user && getRailwayToken()) {
+        return;
+      }
+      if (user) {
+        setRailwayToken(null);
+      }
       setFirebaseUser(user);
       loadUserContext(user);
     });
@@ -178,6 +298,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [loadUserContext]);
 
   const signInWithGoogle = async (preferredRole?: OnboardingRole) => {
+    setRailwayToken(null);
     if (preferredRole) setPendingRole(preferredRole);
     const cred = await signInWithPopup(auth, googleProvider);
     if (preferredRole && cred.user) {
@@ -201,8 +322,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signInWithEmail = async (email: string, password: string) => {
-    const cred = await signInWithEmailAndPassword(auth, email, password);
-    await loadUserContext(cred.user);
+    const cleanEmail = email.trim();
+    if (railwayAvailable) {
+      const res = await publicFetch<any>('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email: cleanEmail, password }),
+      });
+      applyRailwaySession(res);
+      return;
+    }
+    const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+    try {
+      await cred.user.reload();
+      await cred.user.getIdToken(true);
+    } catch {
+      // ignore transient reload failure
+    }
+    setFirebaseUser(auth.currentUser ?? cred.user);
+    await loadUserContext(auth.currentUser ?? cred.user);
   };
 
   const registerWithEmail = async (
@@ -211,25 +348,107 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     fullName: string,
     role: OnboardingRole
   ) => {
+    const cleanName = fullName.trim();
+    const cleanEmail = email.trim();
+    if (railwayAvailable) {
+      const res = await publicFetch<any>('/api/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: cleanEmail,
+          password,
+          fullName: cleanName,
+          role,
+        }),
+      });
+      setPendingRole(role);
+      applyRailwaySession(res);
+      return;
+    }
+
     setPendingRole(role);
-    const cred = await createUserWithEmailAndPassword(auth, email, password);
-    await sendEmailVerification(cred.user);
-    await loadUserContext(cred.user);
+    try {
+      if (cleanName) {
+        window.localStorage.setItem(PENDING_NAME_STORAGE_KEY, cleanName);
+      }
+    } catch {
+      // ignore
+    }
+    const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+    if (cleanName) {
+      try {
+        await updateProfile(cred.user, { displayName: cleanName.slice(0, 120) });
+      } catch {
+        // non-fatal
+      }
+    }
+    try {
+      await sendEmailVerification(cred.user);
+    } catch {
+      // User can resend from OnboardingView if throttled
+    }
+    setFirebaseUser(auth.currentUser ?? cred.user);
+    await loadUserContext(auth.currentUser ?? cred.user);
   };
 
   const resetPassword = async (email: string) => {
-    await sendPasswordResetEmail(auth, email);
+    if (railwayAvailable) {
+      await publicFetch('/api/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      return;
+    }
+    await sendPasswordResetEmail(auth, email.trim());
   };
 
   const resendVerificationEmail = async () => {
+    if (getRailwayToken()) return;
     if (auth.currentUser) {
       await sendEmailVerification(auth.currentUser);
     }
   };
 
+  const refreshEmailVerification = useCallback(async (): Promise<boolean> => {
+    if (getRailwayToken()) return true;
+    const current = auth.currentUser;
+    if (!current) return false;
+    await current.reload();
+    await current.getIdToken(true);
+    const refreshed = auth.currentUser ?? current;
+    setFirebaseUser(refreshed);
+    setEmailVerified(Boolean(refreshed.emailVerified));
+    await loadUserContext(refreshed);
+    return Boolean(refreshed.emailVerified);
+  }, [loadUserContext]);
+
   const completeOnboarding = async (role: OnboardingRole, details: any) => {
     if (!firebaseUser) throw new Error('Not authenticated');
-    if (!firebaseUser.emailVerified) {
+    if (getRailwayToken()) {
+      const res = await apiFetch<any>('/api/auth/onboarding', {
+        method: 'POST',
+        body: JSON.stringify({ role, details }),
+      });
+      setPendingRole(null);
+      try {
+        window.localStorage.removeItem(PENDING_NAME_STORAGE_KEY);
+      } catch {
+        // ignore
+      }
+      applyRailwaySession(res);
+      return;
+    }
+
+    if (!firebaseUser.emailVerified && auth.currentUser) {
+      try {
+        await auth.currentUser.reload();
+        await auth.currentUser.getIdToken(true);
+        setFirebaseUser(auth.currentUser);
+      } catch {
+        // ignore
+      }
+    }
+    const activeUser = auth.currentUser ?? firebaseUser;
+    if (!activeUser.emailVerified) {
       throw new Error('Please verify your email address before saving your profile.');
     }
 
@@ -343,15 +562,47 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       updatedAt: serverTimestamp(),
     });
 
-    await loadUserContext(firebaseUser);
+    setPendingRole(null);
+    try {
+      window.localStorage.removeItem(PENDING_NAME_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    await loadUserContext(activeUser);
   };
 
   const refreshProfiles = async () => {
+    if (getRailwayToken()) {
+      try {
+        const res = await apiFetch<any>('/api/auth/me');
+        applyRailwaySession(res);
+      } catch {
+        // ignore
+      }
+      return;
+    }
     await loadUserContext(auth.currentUser);
   };
 
   const signOut = async () => {
-    await firebaseSignOut(auth);
+    const hadRailway = Boolean(getRailwayToken());
+    setRailwayToken(null);
+    setAuthBackend(null);
+    if (!hadRailway || auth.currentUser) {
+      try {
+        await firebaseSignOut(auth);
+      } catch {
+        // ignore
+      }
+    }
+    setPendingRole(null);
+    try {
+      window.localStorage.removeItem(PENDING_NAME_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    setFirebaseUser(null);
+    setEmailVerified(false);
     setAccount(null);
     setFreelancerProfile(null);
     setBusinessProfile(null);
@@ -360,12 +611,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const getIdToken = async (): Promise<string | null> => {
+    const rw = getRailwayToken();
+    if (rw) return rw;
     if (!auth.currentUser) return null;
     return auth.currentUser.getIdToken();
   };
 
   const deleteMyAccountData = async () => {
     if (!firebaseUser) return;
+    if (getRailwayToken()) {
+      await apiFetch('/api/auth/account', { method: 'DELETE' });
+      await signOut();
+      return;
+    }
     const uid = firebaseUser.uid;
     const ownerCols = [
       'savedLeads',
@@ -412,6 +670,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         businessProfile,
         studentProfile,
         isAdmin,
+        emailVerified,
+        railwayAvailable,
+        authBackend,
         loading,
         needsOnboarding,
         signInWithGoogle,
@@ -419,6 +680,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         registerWithEmail,
         resetPassword,
         resendVerificationEmail,
+        refreshEmailVerification,
         completeOnboarding,
         refreshProfiles,
         signOut,

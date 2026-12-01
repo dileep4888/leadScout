@@ -1,12 +1,12 @@
 {
-  "projectId": "opportune-lore-04cnq",
-  "appId": "1:323731683618:web:af09f79090d43748004d7b",
-  "apiKey": "AIzaSyBbQui7v5UjTNWM0nrLiT7O1gucpFgo8gU",
-  "authDomain": "opportune-lore-04cnq.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-leadscout-3c0d86d2-49da-4f8b-b456-6df2acec16f2",
-  "storageBucket": "opportune-lore-04cnq.firebasestorage.app",
-  "messagingSenderId": "323731683618",
+  "projectId": "gen-lang-client-0207966235",
+  "appId": "1:226030573053:web:a70f7cc2f274f77ee5f594",
+  "apiKey": "AIzaSyDZt90wfUpNy0G4_Qf_RTonRcU7eXJXye0",
+  "authDomain": "gen-lang-client-0207966235.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-leadscout-22555bc4-2ed8-4e93-b6e3-0350ff6768e4",
+  "storageBucket": "gen-lang-client-0207966235.firebasestorage.app",
+  "messagingSenderId": "226030573053",
   "measurementId": "",
-  "oAuthClientId": "323731683618-10v16dc1caj20n6ecjsljp7jbv2oo08r.apps.googleusercontent.com",
+  "oAuthClientId": "226030573053-tp51qekkojm7cjekp9jao6n7oi2hg7gn.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }

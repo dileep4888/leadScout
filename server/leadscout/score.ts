@@ -1,5 +1,10 @@
 import { Type } from '@google/genai';
-import { callGeminiWithFallback, safeParseGeminiJson, sanitizeGeminiError } from '../ai.ts';
+import {
+  callGeminiWithFallback,
+  fastThinkingConfig,
+  safeParseGeminiJson,
+  sanitizeGeminiError,
+} from '../ai.ts';
 import { isProviderConfigured, isProviderEnabled, recordProviderUsage } from '../providers/types.ts';
 import type {
   Confidence,
@@ -347,6 +352,7 @@ ${JSON.stringify(compactFacts)}`;
           model,
           contents: prompt,
           config: {
+            ...fastThinkingConfig(model),
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.ARRAY,
@@ -360,7 +366,7 @@ ${JSON.stringify(compactFacts)}`;
             },
           },
         }),
-      { timeoutMs: 22000 }
+      { timeoutMs: 14000 }
     );
 
     recordProviderUsage('gemini', true, 1, undefined, { endpoint: `leadscout_explanations:${modelUsed}` });

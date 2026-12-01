@@ -17,7 +17,7 @@ import {
   query,
   updateDoc,
   where,
-} from 'firebase/firestore';
+} from '../lib/cloudDb';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';

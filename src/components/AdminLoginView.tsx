@@ -58,16 +58,30 @@ export function AdminLoginView({
       } else {
         await signInWithEmail(email.trim(), password);
       }
-    } catch (err: any) {
-      const code = err?.code || '';
-      if (code === 'auth/operation-not-allowed') {
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code || '';
+      const rawMsg = err instanceof Error ? err.message : '';
+      if (
+        code === 'auth/operation-not-allowed' ||
+        code === 'auth/admin-restricted-operation' ||
+        rawMsg.includes('OPERATION_NOT_ALLOWED') ||
+        rawMsg.includes('PASSWORD_LOGIN_DISABLED')
+      ) {
         setErrorMsg(
-          'Email/Password sign-in is not enabled in Firebase Console yet. Use "Continue with Google (Admin)" below.'
+          'Email/Password sign-in is disabled in Firebase Console for this project. Enable Email/Password under Authentication → Sign-in method, or use "Continue with Google (Admin)" above.'
         );
-      } else if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
+      } else if (
+        code === 'auth/invalid-credential' ||
+        code === 'auth/wrong-password' ||
+        code === 'auth/user-not-found'
+      ) {
         setErrorMsg('Invalid administrator email or password.');
+      } else if (code === 'auth/invalid-email') {
+        setErrorMsg('Please enter a valid administrator email address.');
+      } else if (code === 'auth/too-many-requests') {
+        setErrorMsg('Too many sign-in attempts. Please wait a moment and try again.');
       } else {
-        setErrorMsg(err instanceof Error ? err.message : 'Administrator sign-in failed.');
+        setErrorMsg(rawMsg || 'Administrator sign-in failed.');
       }
     } finally {
       setBusy(false);

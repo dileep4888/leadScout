@@ -11,7 +11,7 @@ import {
 import type { RawMapLead, WebsiteCheck } from './types.ts';
 
 const WEBSITE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
-const SCRAPE_TIMEOUT_MS = 20000;
+const SCRAPE_TIMEOUT_MS = 9000;
 
 function emptyCheck(error?: string): WebsiteCheck {
   return {
@@ -245,7 +245,7 @@ export async function analyzeWebsiteWithCredits(
     });
 
     if (res.status === 202) {
-      await sleep(3000);
+      await sleep(1500);
       res = await fetch(scrapeUrl.toString(), {
         signal: AbortSignal.timeout(SCRAPE_TIMEOUT_MS),
       });
@@ -300,7 +300,7 @@ export async function analyzeWebsiteWithCredits(
     const isTimeout =
       err instanceof Error &&
       (err.name === 'TimeoutError' || err.name === 'AbortError' || /timeout|aborted/i.test(err.message));
-    const msg = isTimeout ? 'Website check timed out after 20s.' : 'Could not reach website.';
+    const msg = isTimeout ? 'Website check timed out after 9s.' : 'Could not reach website.';
     recordProviderUsage(resolvedFrom, false, 0, msg, { endpoint: 'scrape' });
     return {
       check: {
@@ -357,7 +357,7 @@ export async function analyzeLeadsBatch(
   const selectedIds = selectLeadIdsForAnalysis(leads, options.topN);
   const toAnalyze = leads.filter((l) => selectedIds.has(l.id));
   const total = toAnalyze.length;
-  const concurrency = Math.max(1, Math.min(5, options.concurrency ?? 3));
+  const concurrency = Math.max(1, Math.min(6, options.concurrency ?? 5));
 
   const checksById = new Map<string, WebsiteCheck>();
   for (const lead of leads) {

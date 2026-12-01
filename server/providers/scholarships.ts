@@ -4,8 +4,9 @@ import type {
   ScholarshipSourceType,
   ScholarshipVerificationStatus,
 } from '../../src/types/domain.ts';
-import { isSafePublicUrl, sanitizeLeadId } from './types.ts';
+import { isProviderConfigured, isProviderEnabled, isSafePublicUrl, sanitizeLeadId } from './types.ts';
 import { searchScrapingdogGoogle } from './scrapingdog.ts';
+import { searchBraveWeb } from './secondary.ts';
 
 export function classifyScholarshipSource(rawUrl: string): {
   sourceType: ScholarshipSourceType;
@@ -78,7 +79,8 @@ function stripHtmlToReadableText(html: string): { title: string; text: string } 
 }
 
 export async function fetchOfficialScholarshipPageText(
-  rawUrl: string
+  rawUrl: string,
+  timeoutMs = 10000
 ): Promise<{ ok: boolean; title?: string; text?: string; error?: string }> {
   if (!isSafePublicUrl(rawUrl)) {
     return { ok: false, error: 'Blocked unsafe or non-public URL.' };
@@ -86,11 +88,12 @@ export async function fetchOfficialScholarshipPageText(
   try {
     const res = await fetch(rawUrl, {
       headers: {
-        'User-Agent': 'ClientHuntAI-ScholarshipVerifier/1.0 (+https://clienthunt.ai)',
+        'User-Agent':
+          'Mozilla/5.0 (compatible; ClientHuntAI-ScholarshipVerifier/1.0; +https://clienthunt.ai)',
         Accept: 'text/html,application/xhtml+xml,text/plain',
       },
       redirect: 'follow',
-      signal: AbortSignal.timeout(12000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) {
       return { ok: false, error: `Source page returned HTTP ${res.status}` };
@@ -113,11 +116,59 @@ export async function fetchOfficialScholarshipPageText(
   }
 }
 
+function buildDeduplicatedScholarshipQuery(params: {
+  query: string;
+  country: string;
+  state?: string;
+  category?: string;
+  educationLevel?: string;
+  degree?: string;
+  fundingType?: string;
+  includeExtras?: boolean;
+}): string {
+  const parts: string[] = [];
+  const base = params.query.replace(/\bofficial\s+portal\b|\bofficial\b/gi, ' ').replace(/\s+/g, ' ').trim();
+  if (base) parts.push(base);
+
+  const lowerJoin = () => parts.join(' ').toLowerCase();
+  const appendIfMissing = (term: string | undefined) => {
+    const clean = (term || '').trim();
+    if (!clean) return;
+    if (/^(all|all categories|all levels|any|not specified)$/i.test(clean)) return;
+    const words = clean.toLowerCase().split(/[\s/&]+/).filter((w) => w.length > 1);
+    const current = lowerJoin();
+    if (words.length > 0 && words.every((w) => current.includes(w))) return;
+    parts.push(clean);
+  };
+
+  if (params.includeExtras !== false) {
+    if (params.category) {
+      const catClean = params.category.replace('&', ' ').replace(/\s+/g, ' ').trim();
+      appendIfMissing(catClean);
+    }
+    appendIfMissing(params.educationLevel);
+    appendIfMissing(params.degree);
+    appendIfMissing(params.fundingType);
+    appendIfMissing(params.state);
+  }
+
+  appendIfMissing(params.country);
+
+  if (!/\b(scholarship|scholarships|fellowship|fellowships|grant|grants|stipend|bursary|financial aid)\b/i.test(lowerJoin())) {
+    parts.push('scholarships');
+  }
+
+  return parts.join(' ').replace(/\s+/g, ' ').trim().slice(0, 180);
+}
+
 export async function discoverScholarshipsViaGoogleSearch(params: {
   query: string;
   country: string;
   state?: string;
   category?: string;
+  educationLevel?: string;
+  degree?: string;
+  fundingType?: string;
 }): Promise<{
   configured: boolean;
   enabled: boolean;
@@ -129,28 +180,123 @@ export async function discoverScholarshipsViaGoogleSearch(params: {
     sourceType: ScholarshipSourceType;
     sourceVerificationStatus: ScholarshipVerificationStatus;
   }>;
+  providers: Array<{
+    provider: string;
+    configured: boolean;
+    enabled: boolean;
+    optional?: boolean;
+    error?: string;
+  }>;
   error?: string;
 }> {
-  // Strictly reuse the preserved Scrapingdog Google Search Scraper
-  const statePart = params.state && params.state !== 'All' ? ` ${params.state}` : '';
-  const searchQuery = `${params.query}${statePart} ${params.country} scholarship official`.trim();
-  const res = await searchScrapingdogGoogle({
-    query: searchQuery,
-    country: params.country || 'India',
+  const country = params.country?.trim() || 'India';
+  const primaryQuery = buildDeduplicatedScholarshipQuery({
+    query: params.query,
+    country,
+    state: params.state,
+    category: params.category,
+    educationLevel: params.educationLevel,
+    degree: params.degree,
+    fundingType: params.fundingType,
+    includeExtras: true,
   });
 
-  if (!res.configured || !res.enabled || res.error) {
+  const providers: Array<{
+    provider: string;
+    configured: boolean;
+    enabled: boolean;
+    optional?: boolean;
+    error?: string;
+  }> = [];
+
+  let rawItems: Array<{ title: string; link: string; snippet: string; displayedLink?: string }> = [];
+  let primaryError: string | undefined;
+
+  let res = await searchScrapingdogGoogle({
+    query: primaryQuery,
+    country,
+  });
+
+  if (res.configured && res.enabled && !res.error && res.results.length === 0) {
+    const broaderQuery = buildDeduplicatedScholarshipQuery({
+      query: params.query,
+      country,
+      includeExtras: false,
+    });
+    if (broaderQuery.toLowerCase() !== primaryQuery.toLowerCase()) {
+      const retry = await searchScrapingdogGoogle({
+        query: broaderQuery,
+        country,
+      });
+      if (!retry.error && retry.results.length > 0) {
+        res = retry;
+      }
+    }
+  }
+
+  providers.push({
+    provider: 'Scrapingdog Google Search Scraper',
+    configured: res.configured,
+    enabled: res.enabled,
+    error: res.error,
+  });
+  primaryError = res.error;
+
+  for (const r of res.results) {
+    if (r.link && r.title) {
+      rawItems.push({
+        title: r.title,
+        link: r.link,
+        snippet: r.snippet || '',
+        displayedLink: r.displayed_link,
+      });
+    }
+  }
+
+  // Resilient fallback: if Scrapingdog failed or returned 0 results and Brave Search is configured, use Brave Search
+  if (rawItems.length === 0 && isProviderConfigured('brave') && isProviderEnabled('brave')) {
+    const braveQuery = buildDeduplicatedScholarshipQuery({
+      query: params.query,
+      country,
+      category: params.category,
+      includeExtras: true,
+    });
+    const braveRes = await searchBraveWeb(braveQuery);
+    providers.push({
+      provider: 'Brave Search (Fallback)',
+      configured: braveRes.configured,
+      enabled: braveRes.enabled,
+      optional: true,
+      error: braveRes.error,
+    });
+    for (const r of braveRes.results) {
+      if (r.url && r.title) {
+        rawItems.push({
+          title: r.title,
+          link: r.url,
+          snippet: r.description || '',
+          displayedLink: r.url,
+        });
+      }
+    }
+    if (rawItems.length > 0) {
+      primaryError = undefined;
+    }
+  }
+
+  if (rawItems.length === 0 && primaryError) {
     return {
       configured: res.configured,
       enabled: res.enabled,
       candidates: [],
-      error: res.error,
+      providers,
+      error: primaryError,
     };
   }
 
   const seenUrls = new Set<string>();
   const candidates = [];
-  for (const r of res.results) {
+  for (const r of rawItems) {
     if (!r.link || !r.title || !isSafePublicUrl(r.link)) continue;
     const cleanUrl = r.link.split('#')[0];
     if (seenUrls.has(cleanUrl)) continue;
@@ -160,7 +306,7 @@ export async function discoverScholarshipsViaGoogleSearch(params: {
       title: r.title.slice(0, 220),
       link: cleanUrl,
       snippet: (r.snippet || '').slice(0, 600),
-      displayedLink: r.displayed_link,
+      displayedLink: r.displayedLink,
       sourceType: cls.sourceType,
       sourceVerificationStatus: cls.verificationLabel,
     });
@@ -180,6 +326,7 @@ export async function discoverScholarshipsViaGoogleSearch(params: {
     configured: true,
     enabled: true,
     candidates: candidates.slice(0, 12),
+    providers,
   };
 }
 
@@ -195,6 +342,7 @@ export function buildFallbackScholarshipFromSignal(
     country: string;
     state?: string;
     category?: ScholarshipRecord['category'];
+    educationLevel?: string;
   },
   idx: number
 ): ScholarshipRecord {
@@ -224,7 +372,7 @@ export function buildFallbackScholarshipFromSignal(
     provider: hostname,
     description:
       candidate.snippet ||
-      'Discovered via Google Search signal. Open the official source page or run Source Verification to inspect full eligibility details.',
+      'Discovered via Search signal. Open the source page or run Verify Page to inspect full eligibility details.',
     category:
       defaults.category ||
       (candidate.sourceType === 'Official Government Portal'
@@ -235,7 +383,10 @@ export function buildFallbackScholarshipFromSignal(
     country: defaults.country || 'India',
     state: defaults.state || 'Not specified',
     eligibleLocations: [defaults.country || 'Not specified'],
-    educationLevels: ['Not specified'],
+    educationLevels:
+      defaults.educationLevel && defaults.educationLevel !== 'All'
+        ? [defaults.educationLevel]
+        : ['Not specified'],
     degrees: ['Not specified'],
     courses: ['Not specified'],
     subjects: ['Not specified'],

@@ -141,7 +141,7 @@ async function runSearchPipeline(
     let startedCount = 0;
     let cursor = 0;
     const totalToAnalyze = toAnalyze.length;
-    const concurrency = Math.min(3, Math.max(1, totalToAnalyze));
+    const concurrency = Math.min(5, Math.max(1, totalToAnalyze));
 
     async function worker(): Promise<void> {
       while (true) {
@@ -218,19 +218,18 @@ async function runSearchPipeline(
 
     job.leads = combinedLeads;
 
-    // 4. Batched Gemini explanations (single API call)
-    const withExplanations = await generateExplanations(combinedLeads, parsed.service);
-    job.leads = withExplanations;
-    emitEvent(job, { type: 'scoring_done' });
-
-    // 5. Batched Gemini WhatsApp pitches (single API call)
-    const withMessages = await generateMessagesBatch(
-      withExplanations,
-      parsed.service,
-      'friendly',
-      senderProfile
-    );
+    // 4 & 5 in parallel: Batched Gemini explanations + WhatsApp pitches
+    const [withExplanations, withMessagesOnly] = await Promise.all([
+      generateExplanations(combinedLeads, parsed.service),
+      generateMessagesBatch(combinedLeads, parsed.service, 'friendly', senderProfile),
+    ]);
+    const msgById = new Map(withMessagesOnly.map((l) => [l.id, l.message]));
+    const withMessages = withExplanations.map((l) => ({
+      ...l,
+      message: msgById.get(l.id) || l.message,
+    }));
     job.leads = withMessages;
+    emitEvent(job, { type: 'scoring_done' });
     emitEvent(job, { type: 'messages_done', leads: withMessages });
 
     // 6. Done

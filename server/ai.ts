@@ -1,4 +1,4 @@
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import type {
   AiTelemetryEntry,
   BusinessLead,
@@ -88,13 +88,24 @@ export function safeParseGeminiJson<T>(rawText: string | undefined, fallback: T)
   }
 }
 
+export function fastThinkingConfig(model: string): { thinkingConfig?: { thinkingLevel: ThinkingLevel } } {
+  return model === PRIMARY_GEMINI_MODEL
+    ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+    : {};
+}
+
+const geminiClientCache = new Map<string, GoogleGenAI>();
+
 export function getGeminiClient(timeoutMs = 15000, attempts = 2): GoogleGenAI {
   const apiKey = (process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
     throw new Error('GEMINI_API_KEY is not configured on the server.');
   }
   const safeTimeout = Math.max(11000, timeoutMs);
-  return new GoogleGenAI({
+  const cacheKey = `${apiKey}:${safeTimeout}:${attempts}`;
+  const cached = geminiClientCache.get(cacheKey);
+  if (cached) return cached;
+  const client = new GoogleGenAI({
     apiKey,
     httpOptions: {
       headers: {
@@ -103,11 +114,16 @@ export function getGeminiClient(timeoutMs = 15000, attempts = 2): GoogleGenAI {
       timeout: safeTimeout,
       retryOptions: {
         attempts,
-        initialDelay: 0.4,
-        maxDelay: 1.5,
+        initialDelay: 0.35,
+        maxDelay: 1.2,
       },
     },
   });
+  if (geminiClientCache.size > 16) {
+    geminiClientCache.clear();
+  }
+  geminiClientCache.set(cacheKey, client);
+  return client;
 }
 
 let primaryCooldownUntil = 0;
@@ -116,9 +132,9 @@ export async function callGeminiWithFallback<T>(
   runner: (ai: GoogleGenAI, model: string) => Promise<T>,
   options: { timeoutMs?: number } = {}
 ): Promise<{ result: T; modelUsed: string }> {
-  const totalTimeout = Math.max(12000, options.timeoutMs ?? 20000);
-  const primaryTimeout = Math.max(11000, Math.min(totalTimeout, 12000));
-  const fallbackTimeout = Math.max(28000, totalTimeout);
+  const totalTimeout = Math.max(11000, options.timeoutMs ?? 16000);
+  const primaryTimeout = Math.max(11000, Math.min(totalTimeout, 14000));
+  const fallbackTimeout = Math.max(16000, totalTimeout);
 
   const runWithDeadline = async (ai: GoogleGenAI, model: string, ms: number): Promise<T> => {
     return Promise.race([
@@ -130,7 +146,7 @@ export async function callGeminiWithFallback<T>(
   };
 
   if (Date.now() >= primaryCooldownUntil) {
-    // Use 1 attempt on primary so 503 UNAVAILABLE fails over cleanly without wasting 20s retrying
+    // Use 1 attempt on primary so transient errors fail over immediately
     const primaryAi = getGeminiClient(primaryTimeout, 1);
     try {
       const result = await runWithDeadline(primaryAi, PRIMARY_GEMINI_MODEL, primaryTimeout);
@@ -141,11 +157,11 @@ export async function callGeminiWithFallback<T>(
         throw new Error(sanitizeGeminiError(primaryErr, 'Gemini request failed'));
       }
       primaryCooldownUntil = Date.now() + 45_000;
-      await new Promise((r) => setTimeout(r, 250));
+      await new Promise((r) => setTimeout(r, 150));
     }
   }
 
-  const fallbackAi = getGeminiClient(fallbackTimeout, 3);
+  const fallbackAi = getGeminiClient(fallbackTimeout, 2);
   try {
     const result = await runWithDeadline(fallbackAi, FALLBACK_GEMINI_MODEL, fallbackTimeout);
     return { result, modelUsed: FALLBACK_GEMINI_MODEL };
@@ -214,6 +230,7 @@ ${JSON.stringify(items.map((it, i) => ({ index: i, title: it.title, text: it.sni
           model,
           contents: prompt,
           config: {
+            ...fastThinkingConfig(model),
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -253,7 +270,7 @@ ${JSON.stringify(items.map((it, i) => ({ index: i, title: it.title, text: it.sni
             },
           },
         }),
-      { timeoutMs: 18000 }
+      { timeoutMs: 15000 }
     );
 
     recordProviderUsage('gemini', true, 1, undefined, { endpoint: `classifyHiringPosts:${modelUsed}` });
@@ -340,6 +357,7 @@ ${JSON.stringify(factsPayload)}
           model,
           contents: prompt,
           config: {
+            ...fastThinkingConfig(model),
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -378,7 +396,7 @@ ${JSON.stringify(factsPayload)}
             },
           },
         }),
-      { timeoutMs: 18000 }
+      { timeoutMs: 15000 }
     );
 
     recordProviderUsage('gemini', true, 1, undefined, { endpoint: `analyzeBusinessWithGemini:${modelUsed}` });
@@ -459,6 +477,9 @@ REQUIREMENTS:
       model,
       contents: prompt,
       config: {
+        ...fastThinkingConfig(model),
+        systemInstruction:
+          'Return concise, complete, ready-to-send outreach JSON with non-empty subject and body. Keep messages punchy and fast.',
         responseMimeType: 'application/json',
         responseSchema: {
           type: Type.OBJECT,
@@ -472,12 +493,7 @@ REQUIREMENTS:
     });
 
   const extractDraft = (rawText: string | undefined) => {
-    const cleaned = (rawText ?? '{}')
-      .trim()
-      .replace(/^```(?:json)?\s*/i, '')
-      .replace(/\s*```$/i, '')
-      .trim();
-    const parsed = JSON.parse(cleaned || '{}') as Record<string, unknown>;
+    const parsed = safeParseGeminiJson<Record<string, unknown>>(rawText, {});
     const rawSubj = parsed.subject ?? parsed.subjectLine ?? parsed.title;
     const rawBody =
       parsed.body ??
@@ -494,11 +510,11 @@ REQUIREMENTS:
   };
 
   try {
-    let { result: response, modelUsed } = await callGeminiWithFallback(runPitchCall, { timeoutMs: 20000 });
+    let { result: response, modelUsed } = await callGeminiWithFallback(runPitchCall, { timeoutMs: 14000 });
     let draft = extractDraft(response.text);
 
     if (draft.body.length < 20) {
-      const retryAi = getGeminiClient(18000);
+      const retryAi = getGeminiClient(14000, 1);
       const retryRes = await runPitchCall(retryAi, FALLBACK_GEMINI_MODEL);
       const retryDraft = extractDraft(retryRes.text);
       if (retryDraft.body.length >= 20) {
@@ -581,6 +597,7 @@ Rules:
           model,
           contents: prompt,
           config: {
+            ...fastThinkingConfig(model),
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -598,7 +615,7 @@ Rules:
             },
           },
         }),
-      { timeoutMs: 14000 }
+      { timeoutMs: 12000 }
     );
     recordProviderUsage('gemini', true, 1, undefined, { endpoint: `scholarship_nlq:${modelUsed}` });
     const p = safeParseGeminiJson<Record<string, any>>(response.text, {});
@@ -678,6 +695,7 @@ ${params.pageText.slice(0, 7500)}
           model,
           contents: prompt,
           config: {
+            ...fastThinkingConfig(model),
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -805,6 +823,7 @@ ${JSON.stringify({
           model,
           contents: prompt,
           config: {
+            ...fastThinkingConfig(model),
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -934,6 +953,7 @@ ${JSON.stringify({
           model,
           contents: prompt,
           config: {
+            ...fastThinkingConfig(model),
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -1031,6 +1051,9 @@ ${JSON.stringify({
       model,
       contents: prompt,
       config: {
+        ...fastThinkingConfig(model),
+        systemInstruction:
+          'Return concise, complete, ready-to-send job application JSON with non-empty subject and body.',
         responseMimeType: 'application/json',
         responseSchema: {
           type: Type.OBJECT,
@@ -1044,12 +1067,7 @@ ${JSON.stringify({
     });
 
   const extractJobDraft = (rawText: string | undefined) => {
-    const cleaned = (rawText ?? '{}')
-      .trim()
-      .replace(/^```(?:json)?\s*/i, '')
-      .replace(/\s*```$/i, '')
-      .trim();
-    const parsed = JSON.parse(cleaned || '{}') as Record<string, unknown>;
+    const parsed = safeParseGeminiJson<Record<string, unknown>>(rawText, {});
     const rawSubj = parsed.subject ?? parsed.subjectLine ?? parsed.title;
     const rawBody =
       parsed.body ??
@@ -1066,11 +1084,11 @@ ${JSON.stringify({
   };
 
   try {
-    let { result: response, modelUsed } = await callGeminiWithFallback(runDraftCall, { timeoutMs: 20000 });
+    let { result: response, modelUsed } = await callGeminiWithFallback(runDraftCall, { timeoutMs: 14000 });
     let draft = extractJobDraft(response.text);
 
     if (draft.body.length < 20) {
-      const retryAi = getGeminiClient(18000);
+      const retryAi = getGeminiClient(14000, 1);
       const retryRes = await runDraftCall(retryAi, FALLBACK_GEMINI_MODEL);
       const retryDraft = extractJobDraft(retryRes.text);
       if (retryDraft.body.length >= 20) {

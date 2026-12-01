@@ -991,6 +991,8 @@ export async function fetchGooglePlacePhotosOnDemand(params: {
 // PRESERVED EXISTING GOOGLE SEARCH SCRAPER (Reused for Scholarship Discovery)
 // ============================================================================
 
+const SCHOLARSHIP_SEARCH_TIMEOUT_MS = 20000;
+
 export async function searchScrapingdogGoogle(params: {
   query: string;
   country: string;
@@ -1029,18 +1031,19 @@ export async function searchScrapingdogGoogle(params: {
 
   const cred = parseCredentialFormat(rawKey);
   const { countryCode, googleDomain } = getCountryParams(params.country);
-  const url = new URL('https://api.scrapingdog.com/google');
+  const url = new URL(cred.baseUrl || 'https://api.scrapingdog.com/google');
   url.searchParams.set('api_key', cred.apiKey);
   url.searchParams.set('query', params.query);
   url.searchParams.set('country', countryCode);
   url.searchParams.set('domain', googleDomain);
+  url.searchParams.set('results', '10');
   url.searchParams.set('page', String(params.page ?? 0));
 
   try {
-    let res = await fetch(url.toString(), { signal: AbortSignal.timeout(SCRAPINGDOG_TIMEOUT_MS) });
+    let res = await fetch(url.toString(), { signal: AbortSignal.timeout(SCHOLARSHIP_SEARCH_TIMEOUT_MS) });
     if (res.status === 202) {
-      await sleep(2500);
-      res = await fetch(url.toString(), { signal: AbortSignal.timeout(SCRAPINGDOG_TIMEOUT_MS) });
+      await sleep(2000);
+      res = await fetch(url.toString(), { signal: AbortSignal.timeout(SCHOLARSHIP_SEARCH_TIMEOUT_MS) });
     }
     if (!res.ok) {
       const text = await res.text();
@@ -1048,10 +1051,24 @@ export async function searchScrapingdogGoogle(params: {
       recordProviderUsage('scrapingdog', false, 0, msg, { endpoint: 'google' });
       return { configured: true, enabled: true, results: [], error: msg };
     }
-    const data = (await res.json()) as { organic_results?: ScrapingdogGoogleResult[]; message?: string };
-    if (data.message && !data.organic_results) {
-      recordProviderUsage('scrapingdog', false, 0, data.message, { endpoint: 'google' });
-      return { configured: true, enabled: true, results: [], error: data.message };
+    const data = (await res.json()) as {
+      organic_results?: ScrapingdogGoogleResult[];
+      organic_data?: ScrapingdogGoogleResult[];
+      results?: ScrapingdogGoogleResult[];
+      message?: string;
+      error?: string;
+    };
+    const organic = Array.isArray(data.organic_results)
+      ? data.organic_results
+      : Array.isArray(data.organic_data)
+        ? data.organic_data
+        : Array.isArray(data.results)
+          ? data.results
+          : [];
+    if ((data.message || data.error) && organic.length === 0) {
+      const errMsg = data.message || data.error || 'Scrapingdog returned no results';
+      recordProviderUsage('scrapingdog', false, 0, errMsg, { endpoint: 'google' });
+      return { configured: true, enabled: true, results: [], error: errMsg };
     }
     recordProviderUsage('scrapingdog', true, 5, undefined, {
       endpoint: 'google',
@@ -1060,10 +1077,10 @@ export async function searchScrapingdogGoogle(params: {
     return {
       configured: true,
       enabled: true,
-      results: Array.isArray(data.organic_results) ? data.organic_results : [],
+      results: organic,
     };
   } catch (err) {
-    const msg = formatProviderError('Scrapingdog Google Search', err, 'Scrapingdog Search failed');
+    const msg = formatProviderError('Scrapingdog Google Search', err, 'Scrapingdog Search failed', 20);
     recordProviderUsage('scrapingdog', false, 0, msg, { endpoint: 'google' });
     return { configured: true, enabled: true, results: [], error: msg };
   }

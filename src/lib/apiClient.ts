@@ -1,7 +1,14 @@
 import { auth } from './firebase';
+import { getRailwayToken } from './sessionToken';
+
+async function getActiveAuthToken(): Promise<string | null> {
+  const rwToken = getRailwayToken();
+  if (rwToken) return rwToken;
+  return auth.currentUser ? await auth.currentUser.getIdToken() : null;
+}
 
 export async function apiFetch<T = any>(url: string, options: RequestInit = {}): Promise<T> {
-  const token = auth.currentUser ? await auth.currentUser.getIdToken() : null;
+  const token = await getActiveAuthToken();
   const headers = new Headers(options.headers || {});
   if (!headers.has('Content-Type') && options.body) {
     headers.set('Content-Type', 'application/json');
@@ -46,7 +53,7 @@ export async function apiStreamNdjson<T = any>(
   onEvent: (event: T) => void,
   signal?: AbortSignal
 ): Promise<void> {
-  const token = auth.currentUser ? await auth.currentUser.getIdToken() : null;
+  const token = await getActiveAuthToken();
   const headers = new Headers({
     'Content-Type': 'application/json',
   });

@@ -5,7 +5,12 @@ import type {
   LeadScoutService,
   ScoreBreakdownItem,
 } from '../../src/types/leadscout.ts';
-import { callGeminiWithFallback, sanitizeGeminiError } from '../ai.ts';
+import {
+  callGeminiWithFallback,
+  fastThinkingConfig,
+  safeParseGeminiJson,
+  sanitizeGeminiError,
+} from '../ai.ts';
 import {
   isProviderConfigured,
   isProviderEnabled,
@@ -393,33 +398,33 @@ export async function scoreAndExplainLeads(
   }
 
   const targetSlice = scored.slice(0, 20);
-  const facts = targetSlice.map((l) => {
-    const audited = Boolean(l.websiteCheck?.checked && l.websiteCheck?.reachable);
-    return {
-      id: l.id,
-      name: l.name,
-      area: l.locality ? `${l.locality}, ${l.city}` : l.city,
-      rating: l.rating ?? null,
-      reviews: l.reviews ?? 0,
-      hasWebsite: Boolean(l.website),
-      websiteChecked: Boolean(l.websiteCheck?.checked),
-      reachable: l.websiteCheck?.checked ? Boolean(l.websiteCheck?.reachable) : null,
-      hasHttps: audited ? Boolean(l.websiteCheck?.hasHttps) : null,
-      hasMobileViewport: audited ? Boolean(l.websiteCheck?.hasMobileViewport) : null,
-      hasContactOrBookingForm: audited ? Boolean(l.websiteCheck?.hasContactOrBookingForm) : null,
-      hasSocialLinks: audited ? Boolean(l.websiteCheck?.hasSocialLinks) : null,
-      hasInstagram: audited ? Boolean(l.websiteCheck?.instagramUrl) : null,
-      approxResponseTimeMs: audited ? (l.websiteCheck?.approxResponseTimeMs ?? null) : null,
-      error: l.websiteCheck?.error ?? null,
-      opportunityScore: l.opportunityScore,
-      firedRules: l.scoreBreakdown.map((b) => `${b.label} (+${b.points})`),
-    };
-  });
+  const runExplainChunk = async (chunkSlice: typeof targetSlice) => {
+    const chunkFacts = chunkSlice.map((l) => {
+      const audited = Boolean(l.websiteCheck?.checked && l.websiteCheck?.reachable);
+      return {
+        id: l.id,
+        name: l.name,
+        area: l.locality ? `${l.locality}, ${l.city}` : l.city,
+        rating: l.rating ?? null,
+        reviews: l.reviews ?? 0,
+        hasWebsite: Boolean(l.website),
+        websiteChecked: Boolean(l.websiteCheck?.checked),
+        reachable: l.websiteCheck?.checked ? Boolean(l.websiteCheck?.reachable) : null,
+        hasHttps: audited ? Boolean(l.websiteCheck?.hasHttps) : null,
+        hasMobileViewport: audited ? Boolean(l.websiteCheck?.hasMobileViewport) : null,
+        hasContactOrBookingForm: audited ? Boolean(l.websiteCheck?.hasContactOrBookingForm) : null,
+        hasSocialLinks: audited ? Boolean(l.websiteCheck?.hasSocialLinks) : null,
+        hasInstagram: audited ? Boolean(l.websiteCheck?.instagramUrl) : null,
+        approxResponseTimeMs: audited ? (l.websiteCheck?.approxResponseTimeMs ?? null) : null,
+        error: l.websiteCheck?.error ?? null,
+        opportunityScore: l.opportunityScore,
+        firedRules: l.scoreBreakdown.map((b) => `${b.label} (+${b.points})`),
+      };
+    });
 
-  try {
     const prompt = `Write a concise 2 to 3 line explanation (max 45 words, at least 12 words) for each Indian local business explaining WHY it is a good or weak "${service}" opportunity, grounded ONLY in the supplied JSON facts.
 STRICT RULES:
-- Return an entry for EVERY business in Facts (exactly ${facts.length} items).
+- Return an entry for EVERY business in Facts (exactly ${chunkFacts.length} items).
 - Copy the exact "id" and "name" string from each input object verbatim into every output object.
 - Mention ONLY verified facts from the JSON (rating, reviews, missing website, HTTPS, mobile viewport, contact/booking form, social/Instagram links, approx response time, or unreachable error).
 - NEVER invent traffic numbers, revenue, follower counts, ad spend, or unverified claims.
@@ -427,7 +432,7 @@ STRICT RULES:
 - Return a JSON object matching { "explanations": [{ "id": string, "name": string, "explanation": string }] }.
 
 Facts:
-${JSON.stringify(facts)}`;
+${JSON.stringify(chunkFacts)}`;
 
     const { result: response, modelUsed } = await callGeminiWithFallback(
       (ai, model) =>
@@ -435,6 +440,7 @@ ${JSON.stringify(facts)}`;
           model,
           contents: prompt,
           config: {
+            ...fastThinkingConfig(model),
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -456,15 +462,10 @@ ${JSON.stringify(facts)}`;
             },
           },
         }),
-      { timeoutMs: 22000 }
+      { timeoutMs: 14000 }
     );
 
-    const rawJson = (response.text ?? '{}')
-      .trim()
-      .replace(/^```(?:json)?\s*/i, '')
-      .replace(/\s*```$/i, '')
-      .trim();
-    const parsedRaw = JSON.parse(rawJson || '{}') as unknown;
+    const parsedRaw = safeParseGeminiJson<unknown>(response.text, {});
     const objRecord =
       parsedRaw && typeof parsedRaw === 'object' && !Array.isArray(parsedRaw)
         ? (parsedRaw as Record<string, unknown>)
@@ -489,11 +490,11 @@ ${JSON.stringify(facts)}`;
                 : [];
 
     const norm = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, '');
-    const validIds = new Map(targetSlice.map((l) => [l.id.toLowerCase(), l.id]));
-    const validNormIds = new Map(targetSlice.map((l) => [norm(l.id), l.id]));
-    const validNames = new Map(targetSlice.map((l) => [l.name.trim().toLowerCase(), l.id]));
-    const validNormNames = new Map(targetSlice.map((l) => [norm(l.name), l.id]));
-    const byId = new Map<string, string>();
+    const validIds = new Map(chunkSlice.map((l) => [l.id.toLowerCase(), l.id]));
+    const validNormIds = new Map(chunkSlice.map((l) => [norm(l.id), l.id]));
+    const validNames = new Map(chunkSlice.map((l) => [l.name.trim().toLowerCase(), l.id]));
+    const validNormNames = new Map(chunkSlice.map((l) => [norm(l.name), l.id]));
+    const chunkMap = new Map<string, string>();
     parsedList.forEach((item, idx) => {
       const exp = typeof item?.explanation === 'string' ? item.explanation.trim().slice(0, 320) : '';
       if (exp.length <= 15) return;
@@ -505,22 +506,48 @@ ${JSON.stringify(facts)}`;
         validNames.get(rawName.toLowerCase()) ||
         (rawName ? validNormNames.get(norm(rawName)) : undefined) ||
         validNames.get(rawId.toLowerCase());
-      if (!matchedId && parsedList.length === targetSlice.length && targetSlice[idx]) {
-        matchedId = targetSlice[idx].id;
+      if (!matchedId && parsedList.length === chunkSlice.length && chunkSlice[idx]) {
+        matchedId = chunkSlice[idx].id;
       }
       if (matchedId) {
-        byId.set(matchedId, exp);
+        chunkMap.set(matchedId, exp);
       }
     });
 
+    return { chunkMap, modelUsed, parsedCount: parsedList.length };
+  };
+
+  try {
+    const CHUNK_SIZE = 10;
+    const chunks: Array<typeof targetSlice> = [];
+    for (let i = 0; i < targetSlice.length; i += CHUNK_SIZE) {
+      chunks.push(targetSlice.slice(i, i + CHUNK_SIZE));
+    }
+
+    const chunkOutcomes = await Promise.allSettled(chunks.map((c) => runExplainChunk(c)));
+    const byId = new Map<string, string>();
+    let lastModel = 'gemini';
+    let lastErr: string | undefined;
+
+    for (const outcome of chunkOutcomes) {
+      if (outcome.status === 'fulfilled') {
+        lastModel = outcome.value.modelUsed;
+        for (const [k, v] of outcome.value.chunkMap.entries()) {
+          byId.set(k, v);
+        }
+      } else {
+        lastErr = sanitizeGeminiError(outcome.reason, 'Batch explanation failed');
+      }
+    }
+
     if (byId.size === 0) {
-      const msg = `Gemini returned no matching lead explanations (items=${parsedList.length}, target=${targetSlice.length})`;
-      recordProviderUsage('gemini', false, 0, msg, { endpoint: `leadscout_score_explain:${modelUsed}` });
+      const msg = lastErr || `Gemini returned no matching lead explanations (target=${targetSlice.length})`;
+      recordProviderUsage('gemini', false, 0, msg, { endpoint: `leadscout_score_explain:${lastModel}` });
       return { leads: scored, explanationSource: 'template', geminiError: msg };
     }
 
     recordProviderUsage('gemini', true, 1, undefined, {
-      endpoint: `leadscout_score_explain:${modelUsed}`,
+      endpoint: `leadscout_score_explain:${lastModel}`,
     });
 
     return {

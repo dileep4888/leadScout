@@ -25,7 +25,7 @@ import {
   serverTimestamp,
   updateDoc,
   where,
-} from 'firebase/firestore';
+} from '../lib/cloudDb';
 import { DEMO_JOB_LISTINGS } from '../data/demoData';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';

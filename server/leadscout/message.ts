@@ -1,5 +1,10 @@
 import { Type } from '@google/genai';
-import { callGeminiWithFallback, safeParseGeminiJson, sanitizeGeminiError } from '../ai.ts';
+import {
+  callGeminiWithFallback,
+  fastThinkingConfig,
+  safeParseGeminiJson,
+  sanitizeGeminiError,
+} from '../ai.ts';
 import { isProviderConfigured, isProviderEnabled, recordProviderUsage } from '../providers/types.ts';
 import type {
   MessageLanguage,
@@ -147,24 +152,24 @@ export async function generateMessagesBatch(
   }
 
   const targetLeads = leads.slice(0, 15);
-  const compactPayload = targetLeads.map((l) => ({
-    id: l.id,
-    name: l.name,
-    category: l.category || 'Business',
-    rating: l.rating ?? null,
-    reviews: l.reviews ?? 0,
-    hasWebsite: Boolean(l.website),
-    websiteChecked: l.check.checked,
-    reachable: l.check.reachable,
-    https: l.check.https,
-    mobileFriendly: l.check.mobileFriendly,
-    hasContactForm: l.check.hasContactForm,
-    hasBooking: l.check.hasBooking,
-    instagram: Boolean(l.check.socialLinks.instagram),
-    youtube: Boolean(l.check.socialLinks.youtube),
-  }));
+  const runBatchChunk = async (chunk: ScoredLead[]) => {
+    const compactPayload = chunk.map((l) => ({
+      id: l.id,
+      name: l.name,
+      category: l.category || 'Business',
+      rating: l.rating ?? null,
+      reviews: l.reviews ?? 0,
+      hasWebsite: Boolean(l.website),
+      websiteChecked: l.check.checked,
+      reachable: l.check.reachable,
+      https: l.check.https,
+      mobileFriendly: l.check.mobileFriendly,
+      hasContactForm: l.check.hasContactForm,
+      hasBooking: l.check.hasBooking,
+      instagram: Boolean(l.check.socialLinks.instagram),
+      youtube: Boolean(l.check.socialLinks.youtube),
+    }));
 
-  try {
     const senderLine = senderProfile?.name
       ? `Sender Name: ${senderProfile.name.trim()}. Portfolio: ${senderProfile.portfolioLink?.trim() || 'none'}.`
       : 'No sender name provided; keep greeting natural.';
@@ -191,6 +196,7 @@ ${JSON.stringify(compactPayload)}`;
           model,
           contents: prompt,
           config: {
+            ...fastThinkingConfig(model),
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.ARRAY,
@@ -205,26 +211,46 @@ ${JSON.stringify(compactPayload)}`;
             },
           },
         }),
-      { timeoutMs: 22000 }
+      { timeoutMs: 14000 }
     );
 
-    recordProviderUsage('gemini', true, 1, undefined, { endpoint: `leadscout_messages:${modelUsed}` });
     const parsed = safeParseGeminiJson<Array<{ id?: string; hinglish?: string; english?: string }>>(
       response.text,
       []
     );
+    return { parsed, modelUsed };
+  };
 
+  try {
+    const CHUNK_SIZE = 5;
+    const chunks: ScoredLead[][] = [];
+    for (let i = 0; i < targetLeads.length; i += CHUNK_SIZE) {
+      chunks.push(targetLeads.slice(i, i + CHUNK_SIZE));
+    }
+
+    const outcomes = await Promise.allSettled(chunks.map((c) => runBatchChunk(c)));
     const byId = new Map<string, { hinglish: string; english: string }>();
-    if (Array.isArray(parsed)) {
-      for (const item of parsed) {
-        if (item?.id && typeof item.hinglish === 'string' && typeof item.english === 'string') {
-          byId.set(item.id, {
-            hinglish: item.hinglish.trim().slice(0, 500),
-            english: item.english.trim().slice(0, 500),
-          });
+    let lastModel = 'gemini';
+
+    for (const outcome of outcomes) {
+      if (outcome.status === 'fulfilled') {
+        lastModel = outcome.value.modelUsed;
+        if (Array.isArray(outcome.value.parsed)) {
+          for (const item of outcome.value.parsed) {
+            if (item?.id && typeof item.hinglish === 'string' && typeof item.english === 'string') {
+              byId.set(item.id, {
+                hinglish: item.hinglish.trim().slice(0, 500),
+                english: item.english.trim().slice(0, 500),
+              });
+            }
+          }
         }
       }
     }
+
+    recordProviderUsage('gemini', byId.size > 0, byId.size > 0 ? 1 : 0, undefined, {
+      endpoint: `leadscout_messages:${lastModel}`,
+    });
 
     return leads.map((lead) => ({
       ...lead,
